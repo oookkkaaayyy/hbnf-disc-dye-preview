@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "hbnf-disc-dye-preview",
+  "account_id": "e3bc6b78f1104fa0c2a01245084594cf",
+  "compatibility_date": "2026-07-24",
+  "assets": {
+    "directory": "./dist"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "hbnf-disc-dye-preview",
+  "version": "9.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "validate": "node scripts/validate.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "npm run validate && npm run build",
+    "deploy:preview": "npm run check && wrangler versions upload"
+  },
+  "devDependencies": {
+    "wrangler": "4.112.0"
+  }
+}
