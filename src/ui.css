@@ -82,6 +82,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .rc .m .a{font:600 13px/1.2 ui-monospace,Menlo,monospace}.rc .m .b{font-size:13px;color:var(--mu);margin-top:4px}
 .sheet{position:fixed;inset:0;z-index:20;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}
 .sheet.open{display:flex}
+#save .card{padding:16px}
 .sheet .card{width:min(640px,100%);max-height:78dvh;display:flex;flex-direction:column;background:var(--p);border:1px solid var(--ln);border-radius:20px 20px 0 0;padding:12px 12px calc(12px + var(--sab))}
 @media(min-height:700px) and (min-width:700px){.sheet{align-items:center}.sheet .card{border-radius:20px}}
 .sheet .top{display:flex;gap:8px;align-items:center;margin-bottom:10px}

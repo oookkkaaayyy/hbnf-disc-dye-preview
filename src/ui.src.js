@@ -268,8 +268,18 @@ function solve(btn){const tg=S.tg.toUpperCase();if(!hexOk(tg))return;btn.textCon
   btn.textContent="Find"},20)}
 $("#tabs").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(b){S.tab=b.dataset.t;save();setEdit(false);panel()}});
 // header
-$("#png").onclick=()=>{const W=2048,c=document.createElement("canvas");c.width=c.height=W;c.getContext("2d").putImageData(renderDisc(W),0,0);const a=document.createElement("a");a.download="disc.png";a.href=c.toDataURL("image/png");a.click()};
-$("#copy").onclick=()=>{const t=S.layers.map(l=>l.name+": "+(l.dyes.map(d=>d.n+" "+Math.round(d.s*100)+"%").join(" + ")||"none")).join(" | ")+" · "+plastic().name+" "+S.base;try{navigator.clipboard.writeText(t)}catch(e){}};
+const flip=(b,t)=>{const o=b.dataset.o||b.textContent;b.dataset.o=o;b.textContent=t;clearTimeout(b._t);b._t=setTimeout(()=>b.textContent=o,1400)};
+function recipeText(){return S.layers.map(l=>l.name+": "+(l.dyes.map(d=>d.n+" "+Math.round(d.s*100)+"%").join(" + ")||"none")).join("\n")+"\n"+plastic().name+" "+S.base}
+function copyText(t){return(navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>{const x=document.createElement("textarea");x.value=t;x.style.cssText="position:fixed;left:-999px;top:0;opacity:0";document.body.appendChild(x);x.focus();x.select();try{document.execCommand("copy")}catch(e){}x.remove()})}
+function makePng(){return new Promise(r=>{const W=1600,c=document.createElement("canvas");c.width=c.height=W;c.getContext("2d").putImageData(renderDisc(W),0,0);c.toBlob(r,"image/png")})}
+let pngBlob=null,pngUrl="";
+async function prepPng(){pngBlob=await makePng();if(pngUrl)URL.revokeObjectURL(pngUrl);pngUrl=URL.createObjectURL(pngBlob)}
+$("#png").onclick=async()=>{const b=$("#png");flip(b,"…");await prepPng();
+ const f=new File([pngBlob],"disc.png",{type:"image/png"});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});flip(b,"Saved");return}catch(e){if(e&&e.name==="AbortError"){flip(b,"Save");return}}}
+ $("#svimg").src=pngUrl;$("#svdl").href=pngUrl;$("#save").classList.add("open");flip(b,"Save")};
+$("#svx").onclick=()=>$("#save").classList.remove("open");$("#save").addEventListener("click",e=>{if(e.target.id==="save")$("#save").classList.remove("open")});
+$("#copy").onclick=()=>{copyText(recipeText());flip($("#copy"),"Copied")};
 // layout
 function layout(){const w=vw.clientWidth,h=vw.clientHeight,s=Math.max(120,Math.floor(Math.min(w,h)-8));sq.style.width=sq.style.height=s+"px";
  const nb=clamp(Math.round(s*Math.min(2,window.devicePixelRatio||1)),480,1400);if(nb!==B||cv.width!==nb){B=nb;cv.width=cv.height=ov.width=ov.height=B;paint(false);drawOv()}}
