@@ -7,8 +7,11 @@
   "scripts": {
     "validate": "node scripts/validate.mjs",
     "build": "node scripts/build.mjs",
-    "check": "npm run validate && npm run build",
-    "deploy:preview": "npm run check && wrangler versions upload"
+    "test": "node scripts/test.mjs",
+    "check": "npm run embed && npm run validate && npm run test && npm run build",
+    "deploy:preview": "npm run check && wrangler versions upload",
+    "embed": "node scripts/embed.mjs",
+    "fit": "node scripts/fit_engine.mjs"
   },
   "devDependencies": {
     "wrangler": "4.112.0"
