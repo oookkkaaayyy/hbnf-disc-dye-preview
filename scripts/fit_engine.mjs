@@ -1,17 +1,13 @@
 // Fits the dye catalog (Gaussian absorbance bands, fluorescence) and champion process parameters.
 // Output: src/catalog.generated.js  (assigned to DE.CAT / DE.PRM)
 import fs from "node:fs";
-import {load,lab} from "./harness.mjs";
+import {lab} from "./harness.mjs";
 const here=p=>new URL(p,import.meta.url);
-const spSrc=fs.readFileSync(here("../src/spectral.src.js"),"utf8"),enSrc=fs.readFileSync(here("../src/engine.src.js"),"utf8");
-export const DEF=new Function(spSrc+"\n"+enSrc+"\nreturn {DE,SP};")();
-const {DE,SP}=DEF;const h=load();
-const defs=h.defaults?.()||{};
-// source of dye meta (fluor, uvColor, factor)
-const metaSrc=fs.readFileSync(here("../index.html"),"utf8");
-// meta table is the object literal that begins with "Clear UV Blast":{factor
-const mi=metaSrc.indexOf('"Clear UV Blast":{factor');let depth=0,j=mi;for(;j<metaSrc.length;j++){const c=metaSrc[j];if(c==="{")depth++;if(c==="}")depth--;if(depth<0)break}
-const META=new Function("return {"+metaSrc.slice(mi,j)+"}")();
+import {engine,GROUND} from "./harness.mjs";
+export const DEF=engine(false);
+const {DE,SP}=DEF;
+const h={dyes:GROUND.dyes,opaqueTargets:GROUND.opaqueTargets,hbnfChampionPointAnchors:GROUND.anchors,opticalPathAt:(r)=>{let x;if(r<.58)x=.64+r*.20;else if(r<.84)x=.78+(r-.58)*1.25;else x=1.10+(r-.84)*3.10;return x}};
+const META=GROUND.META;
 const lab2=hex=>DE.hexLab(hex);
 // unique dye names used in the catalog; prefer My Inventory swatch
 const names={};for(const d of h.dyes){const n=d[1];if(d[3]){names[n]={clear:true,hex:d[2]};continue}if(!names[n]||d[0]==="My Inventory")names[n]={hex:d[2],group:d[0]}}
@@ -52,10 +48,11 @@ function fitDye(n,info){
  // emission band from the dye's UV color
  let em=null;
  if(m.fluor>0&&m.uvColor){const ul=lab(m.uvColor);let best=1e9,bm=520;for(let mu=430;mu<=690;mu+=5){const s=DE.lam.map(l=>DE.gau(l,mu,22)*1.3);const e=Math.abs(Math.atan2(DE.labOfSpec(s)[2],DE.labOfSpec(s)[1])-Math.atan2(ul[2],ul[1]));const ee=Math.min(e,2*Math.PI-e);if(ee<best){best=ee;bm=mu}}em=[bm,22]}
- {let hd=1e9;if(em&&m.uvColor){const ul=lab(m.uvColor);const e=Math.abs(Math.atan2(ul[2],ul[1])-Math.atan2(tl[2],tl[1]));hd=Math.min(e,2*Math.PI-e)*57.3}MUMAX=em&&hd<40&&em[0]>=525?em[0]-8:720;if(!(em&&hd<40&&em[0]>=525))phi0=Math.min(.7,(m.fluor||0)*.08);}
+ {let hd=1e9;if(em&&m.uvColor){const ul=lab(m.uvColor);const e=Math.abs(Math.atan2(ul[2],ul[1])-Math.atan2(tl[2],tl[1]));hd=Math.min(e,2*Math.PI-e)*57.3}MUMAX=em&&hd<40&&em[0]>=525?em[0]-35:720;if(!(em&&hd<40&&em[0]>=525))phi0=Math.min(.7,(m.fluor||0)*.08);}
  const evalP=(p,phi)=>{const q=clampP(p);DE.CAT[n]={b:toBands(q),phi:phi,em:em||[520,22],aff:1,sd:.15};
   const Rr=DE.opaque?null:null;
-  const items=[{name:n,s:1}];const o=DE.render({baseHex:white,family:"star",items},{});let e=(USE_ANCH&&h.hbnfChampionPointAnchors.colors[n]?2.2:1)*DE.de2000(tl,DE.labOfSpec(o))+.004*q.reduce((a,v,i)=>a+(i%3===2?v:0),0);if(USE_ANCH&&h.hbnfChampionPointAnchors.colors[n]){let t=0;for(const z of["plate","shoulder","rim"]){const pr=DE.predict({baseHex:h.hbnfChampionPointAnchors.surfaceBase,transHex:h.hbnfChampionPointAnchors.transmissionBase,family:"champion",scene:"outdoor",zone:z,path:ZP(zoneOf[z]),items},{});t+=DE.de2000(lab2(h.hbnfChampionPointAnchors.colors[n][z]),DE.labOf(pr.lin.map(v=>Math.min(1,Math.max(0,v)))))}e+=t/3*1.2}return e};
+  const items=[{name:n,s:1}];const o=DE.render({baseHex:white,family:"star",items},{});let pen=0;if(em&&MUMAX<720){const A=DE.absorb(DE.CAT[n],1),ix=Math.round((em[0]-400)/10);pen=2*Math.max(0,A[Math.min(30,Math.max(0,ix))]-1.0)}
+  let e=pen+(USE_ANCH&&h.hbnfChampionPointAnchors.colors[n]?2.2:1)*DE.de2000(tl,DE.labOfSpec(o))+.004*q.reduce((a,v,i)=>a+(i%3===2?v:0),0);if(USE_ANCH&&h.hbnfChampionPointAnchors.colors[n]){let t=0;for(const z of["plate","shoulder","rim"]){const pr=DE.predict({baseHex:h.hbnfChampionPointAnchors.surfaceBase,transHex:h.hbnfChampionPointAnchors.transmissionBase,family:"champion",scene:"outdoor",zone:z,path:ZP(zoneOf[z]),items},{});t+=DE.de2000(lab2(h.hbnfChampionPointAnchors.colors[n][z]),DE.labOf(pr.lin.map(v=>Math.min(1,Math.max(0,v)))))}e+=t/3*1.2}return e};
  let starts;
  if(neutral){starts=[[450,90,4,550,90,4,650,90,4],[480,80,8,560,90,8,640,90,8]]}
  else{starts=[];const hue=Math.atan2(tl[2],tl[1])*180/Math.PI;

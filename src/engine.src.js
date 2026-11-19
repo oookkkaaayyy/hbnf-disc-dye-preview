@@ -19,6 +19,7 @@ const DE=(()=>{
   let tot=0;items.forEach((it,i)=>{tot+=K[i]*it.s});
   return items.map((it,i)=>{const solo=it.s*(1+K[i])/(1+K[i]*it.s);return tot>0?solo*(1+K[i]*it.s)/(1+tot):0});
  }
+ const merge=items=>{const m=new Map();for(const it of items)m.set(it.name,(m.get(it.name)||0)+it.s);return[...m].map(([name,s])=>({name,s}))};
  const tauOf=(items,mult)=>{const c=conc(items),T=new Array(N).fill(0);items.forEach((it,i)=>{const A=absorb(CAT[it.name],c[i]*(mult||1));for(let j=0;j<N;j++)T[j]+=A[j]});return T};
  // Kubelka-Munk finite layer (scatter optical thickness Sx) on backing Rg; tau = dye optical depth across layer
  function kmLayer(Rb,tau,Sx){
@@ -89,6 +90,7 @@ const DE=(()=>{
  const gaussRand=r=>{const u=Math.max(1e-9,r()),v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
  // spec: {baseHex,transHex,family,scene,zone,path,items:[{name,s}]}
  function render(spec,opt){
+  spec={...spec,items:merge(spec.items)};
   const fam=famOf(spec.family);
   const R=fam==="champion"?translucent(spec.baseHex,spec.transHex||spec.baseHex,spec.items,fam,spec.scene||"outdoor",spec.zone||"plate",spec.path??.5,opt)
                            :opaque(spec.baseHex,spec.items,fam,opt);
@@ -114,7 +116,7 @@ const DE=(()=>{
  // ---------- UV365 / charged glow ----------
  // emission color of fluorescent dyes under 365 nm, with inner-filter quenching by every other dye
  function uv365(spec){
-  const items=spec.items,tau=tauOf(items,1),c=conc(items),rgb=[0,0,0];
+  const items=merge(spec.items),tau=tauOf(items,1),c=conc(items),rgb=[0,0,0];
   items.forEach((it,i)=>{const d=CAT[it.name];if(!d||!d.phi)return;
    const sh=1-Math.exp(-2*c[i]*(d.uvAbs??1)),em=new Array(N).fill(0);
    for(let j=0;j<N;j++)em[j]=gau(lam[j],d.em[0],d.em[1]);
@@ -123,11 +125,24 @@ const DE=(()=>{
    const l=SP.toLin(em.map(v=>v*d.phi*sh*2.4));for(let k=0;k<3;k++)rgb[k]+=l[k];});
   return SP.linHex(rgb.map(v=>1-Math.exp(-v*1.6)));
  }
+ // charged glow: afterglow emission (SrAl2O4-like, 520 nm) filtered by dye absorbance on the way out
+ function glow(spec){
+  spec={...spec,items:merge(spec.items)};
+  const tau=tauOf(spec.items,1),E=lam.map(l=>gau(l,520,34)),Y=l=>.2126*l[0]+.7152*l[1]+.0722*l[2];
+  const l0=SP.toLin(E),y0=Y(l0),l1=SP.toLin(E.map((v,i)=>v*Math.exp(-tau[i]*(spec.kg??.85))));
+  const rel=y0>0?Y(l1)/y0:0,k=.8/Math.max(y0,1e-6);
+  return{hex:SP.linHex(l1.map(v=>Math.min(1,Math.max(0,v*k)))),rel};
+ }
  // ---------- recipe search ----------
  function recipe(target,base,family,pool,opt={}){
   const tl=hexLab(target),r=rng(opt.seed||11),maxN=opt.maxDyes||3,out=[];
   const score=items=>{const p=predict({baseHex:base,transHex:opt.transHex,family,scene:"outdoor",zone:"plate",path:.45,items});return[de2000(tl,labOf(p.lin.map(v=>Math.min(1,Math.max(0,v))))),p]};
-  const tried=new Set();
+  if(pool.length>14){
+   const solo=pool.map(n=>{let b=1e9;for(const v of[.25,.5,.8,1.1]){const[e]=score([{name:n,s:v}]);if(e<b)b=e}return[n,b]}).sort((a,b)=>a[1]-b[1]);
+   const top=solo.slice(0,3).map(x=>x[0]);
+   const pr=pool.map(n=>{let b=1e9;for(const t of top){if(t===n)continue;for(const v of[.3,.7]){const[e]=score([{name:t,s:.7},{name:n,s:v}]);if(e<b)b=e}}return[n,Math.min(b,solo.find(x=>x[0]===n)[1])]}).sort((a,b)=>a[1]-b[1]);
+   pool=pr.slice(0,12).map(x=>x[0]);
+  }
   const seeds=[];
   for(let a=0;a<pool.length;a++){seeds.push([pool[a]]);for(let b=a+1;b<pool.length;b++){seeds.push([pool[a],pool[b]]);if(maxN>2&&pool.length<=14)for(let c=b+1;c<pool.length;c++)seeds.push([pool[a],pool[b],pool[c]])}}
   for(const names of seeds){
@@ -140,6 +155,6 @@ const DE=(()=>{
   out.sort((a,b)=>a.dE-b.dE||a.names.length-b.names.length);
   return out.slice(0,opt.top||6).map(o=>{const items=o.names.map((n,i)=>({name:n,s:o.s[i]}));const p=predict({baseHex:base,transHex:opt.transHex,family,scene:"outdoor",zone:"plate",path:.45,items},{mc:24});return{items,dE:o.dE,hex:p.hex,spread:p.spread}});
  }
- return{CAT,PRM,famOf,absorb,conc,tauOf,kmLayer,fluor,render,predict,uv365,recipe,labOf,labOfSpec,de2000,hexLab,dEhex,present,rng,gaussRand,gau,lam};
+ return{CAT,PRM,famOf,absorb,conc,tauOf,kmLayer,fluor,render,predict,uv365,glow,recipe,labOf,labOfSpec,de2000,hexLab,dEhex,present,rng,gaussRand,gau,lam};
 })();
 /*ENGINE-END*/
