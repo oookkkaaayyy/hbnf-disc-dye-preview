@@ -1061,6 +1061,11 @@ function researchPredict(baseHex,active,p=viewMode,profileObj=profile()){
     active.forEach(l=>{const m=metaForDye(l);clearBoost+=l.name.toLowerCase().includes("clear")?m.fluor*.22:0;absorb+=Math.max(.12,m.factor)*profileFactorForDye(profileObj,m)*.27});
     const brightness=clamp(emission*(1-absorb)+clearBoost,.015,1.15),baseGlow=profileObj?.optical?.includes("champion")?[.58,1,.35]:[.68,1,.42];
     let tint=[0,0,0],tw=0;active.forEach(l=>{const m=metaForDye(l);if(m.fluor){const c=hexRgb(m.uvColor||l.hex);tint=tint.map((v,i)=>v+c[i]*m.fluor);tw+=m.fluor}});
+    if(emission>0){
+      const A=SP.absorb(spOpaqueItems(active,profileObj),"surface"),band=(lo,hi)=>{let t=0,n=0;for(let i=0;i<31;i++){const w=400+i*10;if(w>=lo&&w<=hi){t+=Math.exp(-1.1*A[i]);n++}}return n?t/n:1};
+      const T=[band(590,660),band(500,580),band(430,490)],lvl=clamp(emission+clearBoost,.015,1.15);
+      return rgbHex(baseGlow.map((v,i)=>clamp(255*v*lvl*T[i],0,255)))
+    }
     const rgb=baseGlow.map((v,i)=>255*v*brightness);if(tw)for(let i=0;i<3;i++)rgb[i]=rgb[i]*.72+(tint[i]/tw)*brightness*.28;return rgbHex(rgb)
   }
   if(p==="uv365"){
