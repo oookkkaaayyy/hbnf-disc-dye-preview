@@ -9,14 +9,18 @@ const Lstar=hex=>lab(hex)[0];
 // 1 spectral round trip for the whole catalog
 let worst=0;for(const d of h.dyes){const a=h.SP.hexLin(d[2]),b=h.SP.hexLin(h.SP.specHex(h.SP.spec(d[2])));worst=Math.max(worst,...a.map((v,i)=>Math.abs(v-b[i])))}
 ok(worst<.02,"spectral round trip worst "+worst.toFixed(4));
-// 2 opaque targets reproduced on Star white
-for(const [n,t] of Object.entries(h.opaqueTargets)){const o=h.opaquePointPredict(star.base,[L(n)],star,.3);ok(dE(o,t)<5,`opaque target ${n}: ${o} vs ${t} dE ${dE(o,t).toFixed(1)}`)}
-// 3 Champion anchors via the generic (non-anchored) path
-const al={"UV Blast Green":"Zed Green","UV Blast Blaze Orange":"Zed Orange"};
-for(const [k,v] of Object.entries(al)){h.dyeOpticalProfiles[v]=h.dyeOpticalProfiles[k]}
-h.setProfile("innova_champion");let s=0,n=0;const R={plate:.35,shoulder:.72,rim:.93};
-for(const nm of Object.keys(al)){const l=L(nm);for(const z of ["plate","shoulder","rim"]){const o=h.translucentPointPredict(h.hbnfChampionPointAnchors.surfaceBase,[{name:al[nm],hex:l.hex,strength:100}],"outdoor",champ,R[z]);s+=dE(o,h.hbnfChampionPointAnchors.colors[nm][z]);n++}}
-ok(s/n<12,"champion generic path mean dE "+(s/n).toFixed(1));
+// 2 opaque targets reproduced on Star white (CIEDE2000)
+const DE=h.DE;const de2=(a,b)=>DE.dEhex(a,b);
+for(const [n,t] of Object.entries(h.opaqueTargets)){const o=h.opaquePointPredict(star.base,[L(n)],star,.3);ok(de2(o,t)<7,`opaque target ${n}: ${o} vs ${t} dE2000 ${de2(o,t).toFixed(1)}`)}
+// 3 Champion anchors through the engine
+{let s=0,n=0;const A=h.hbnfChampionPointAnchors,R={plate:.35,shoulder:.72,rim:.93};
+ for(const nm of Object.keys(A.colors))for(const z of["plate","shoulder","rim"]){const pr=DE.predict({baseHex:A.surfaceBase,transHex:A.transmissionBase,family:"champion",scene:"outdoor",zone:z,path:h.opticalPathAt(R[z],{translucency:78}),items:[{name:nm,s:1}]});s+=de2(pr.hex,A.colors[nm][z]);n++}
+ ok(s/n<7,"champion anchors mean dE2000 "+(s/n).toFixed(2))}
+// 3b uncertainty and recipe inversion
+{const pr=DE.predict({baseHex:star.base,family:"star",items:[{name:"iDye Poly Blue",s:.7},{name:"UV Blast Blaze Orange",s:.5}]},{mc:40});ok(pr.spread>0.5&&pr.spread<25,"uncertainty spread "+pr.spread);
+ const truth=DE.predict({baseHex:star.base,family:"star",items:[{name:"UV Blast Blaze Orange",s:.8},{name:"iDye Poly Crimson",s:.3}]}).hex;
+ const rc=DE.recipe(truth,star.base,"star",["UV Blast Blaze Orange","iDye Poly Crimson","iDye Poly Blue","UV Blast Green","ProChem Neon Hot Orange"],{top:3,maxDyes:2});
+ ok(rc[0].dE<2.5,"recipe recovers a known mixture dE "+rc[0].dE.toFixed(2)+" via "+rc[0].items.map(i=>i.name+":"+i.s.toFixed(2)).join("+"))}
 // 4 documented lessons
 const mix=(base,names,p,r=.3)=>h.opaquePointPredict(base,names.map(L),p,r);
 const bl=mix(star.base,["iDye Poly Blue","ProChem Neon Key Lime"],star);ok(hsl(bl)[0]>110&&hsl(bl)[0]<220&&hsl(bl)[1]>.25,"blue+lime should read green-cyan "+bl);

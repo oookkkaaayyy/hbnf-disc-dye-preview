@@ -55,7 +55,7 @@ const SP=(()=>{
   return t.map((v,i)=>Math.max(0,-.5*Math.log(Math.max(.004,Math.min(1.5,v/w[i])))))
  }
  const apply=(s,A,k)=>s.map((v,i)=>v*Math.exp(-2*A[i]*k));
- return{lam,spec,specHex,toLin,linHex,dyeAbsorbance,apply,hexLin}
+ return{lam,spec,specHex,toLin,linHex,dyeAbsorbance,apply,hexLin,d65w:d65}
 })();
 
 SP.REF_WHITE="#F4F2E8";

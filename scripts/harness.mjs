@@ -13,7 +13,7 @@ export function load(){
  ${body}
 
  profiles=defaults();activeProfileId=profiles[0].id;
- return {dyes,defaults,profiles:()=>profiles,setProfile:id=>{activeProfileId=id},opticalProfileFor,metaForDye,opaquePointPredict,translucentPointPredict,researchPredictPoint,opticalPathAt,opticalClassFor,hbnfChampionPointAnchors,transmissionTargets,opaqueTargets,dyeOpticalProfiles,SP,hexRgb,rgbHex,rgbToHsl,srgbToLinear,linearToSrgb,mixLinearHex,setLayers:l=>{layers=l},daylightSceneSet:s=>{daylightScene=s}};`;
+ return {DE,dyes,defaults,profiles:()=>profiles,setProfile:id=>{activeProfileId=id},opticalProfileFor,metaForDye,opaquePointPredict,translucentPointPredict,researchPredictPoint,opticalPathAt,opticalClassFor,hbnfChampionPointAnchors,transmissionTargets,opaqueTargets,dyeOpticalProfiles,SP,hexRgb,rgbHex,rgbToHsl,srgbToLinear,linearToSrgb,mixLinearHex,setLayers:l=>{layers=l},daylightSceneSet:s=>{daylightScene=s}};`;
  return new Function(code)();
 }
 export const lab=(hex)=>{const v=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(u=>u<=.04045?u/12.92:Math.pow((u+.055)/1.055,2.4));
