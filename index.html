@@ -811,7 +811,7 @@ function baseTranslucentPoint(baseHex,transHex,radius,scene,p=profile()){
  if(zone==="rim")out=mixLinearHex(out,"#050607",.20);
  return out
 }
-const SPC={kS:.67,kT:1.51,pw:.745,gT:1.46,w:{outdoor:{plate:1,shoulder:.68,rim:.45},surface:{plate:.09,shoulder:.04,rim:.04},backlit:{plate:1,shoulder:.95,rim:.8}}};
+const SPC={kS:.572,kT:1.54,pw:.75,gT:1.385,w:{outdoor:{plate:1,shoulder:.75,rim:.5},surface:{plate:.09,shoulder:.04,rim:.04},backlit:{plate:1,shoulder:.95,rim:.8}}};
 function translucentPointPredict(baseHex,active,scene,p,radius){
  const transBase=currentTransmissionHex(baseHex,p);
  if(!active.length)return baseTranslucentPoint(baseHex,transBase,radius,scene,p);
