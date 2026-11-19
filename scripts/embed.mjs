@@ -6,4 +6,6 @@ put("/*SPECTRAL-BEGIN*/","/*SPECTRAL-END*/",rd("../src/spectral.src.js"));
 put("/*ENGINE-BEGIN*/","/*ENGINE-END*/",rd("../src/engine.src.js"));
 put("/*DYES-BEGIN*/","/*DYES-END*/",rd("../src/dyes.generated.js"));
 put("/*CATALOG-BEGIN*/","/*CATALOG-END*/",rd("../src/catalog.generated.js"));
+put("/*CSS-BEGIN*/","/*CSS-END*/","/*CSS-BEGIN*/\n"+rd("../src/ui.css")+"\n/*CSS-END*/");
+put("/*UI-BEGIN*/","/*UI-END*/","/*UI-BEGIN*/\n"+rd("../src/ui.src.js")+"\n/*UI-END*/");
 fs.writeFileSync(f,s);console.log("embedded");
