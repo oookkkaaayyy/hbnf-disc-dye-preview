@@ -51,14 +51,14 @@ header button{min-width:56px}
 .pc{font:600 13px/1 ui-monospace,Menlo,monospace;color:var(--mu);min-width:44px;text-align:right}
 .sl{display:flex;align-items:center;gap:10px;margin-top:2px}
 .sl .nm{flex:none;width:76px;font-size:13px;color:var(--mu)}
-.sl input{flex:1}
+.sl input{flex:1;margin:0 4px}
 input[type=range]{-webkit-appearance:none;appearance:none;height:44px;background:transparent;margin:0;width:100%;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--ac) var(--v,50%),var(--p3) var(--v,50%))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid var(--ac);margin-top:-12px;box-shadow:0 1px 4px #0008}
 input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--p3)}
 input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid var(--ac)}
 .foot{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
-.add{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}
+.add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px}
 .add button{flex-direction:column;min-height:72px;gap:8px;font-size:13px}
 .add svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6}
 .pl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -98,3 +98,17 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
  .rd{padding:8px 10px}.rd .big{width:48px;height:48px}
  .gr{max-height:none}
 }
+.lc{overflow:visible}
+.lb input[type=range]{margin-top:6px}
+.dr .dn{font-size:14px;padding:0 10px}
+.dr{margin-bottom:4px}
+.dr .pc{margin-left:2px}
+.dr button.ic{margin-left:2px}
+.sl+.sl,.lb .sl{margin-top:6px}
+.lb .lbl{margin-top:14px}
+button[disabled],button.dis{opacity:1;color:#8d97a7;background:var(--p);border-color:var(--ln)}
+.rd .hx{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd .m{flex:1 1 0}
+@media(max-width:420px){.zs div{width:50px;font-size:10px}.zs b{height:22px}.rd .big{width:40px;height:40px}.rd{gap:8px}}
+@media(max-width:420px){.zs div{width:52px;font-size:11px}}
+.dr .dn{white-space:normal;line-height:1.15;text-align:left;padding:6px 10px}

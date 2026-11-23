@@ -29,7 +29,9 @@ const TYPES={
  swirl:{label:"Swirl",p:{n:3,k:1.4,w:.5,f:.35},g:'<circle cx="16" cy="16" r="13"/><path d="M16 16c3-1 5 1 4 4s-6 4-9 0-2-9 4-11"/>'},
  rays:{label:"Bands",p:{n:8,w:.45,f:.3},g:'<circle cx="16" cy="16" r="13"/><path d="M16 16L16 3M16 16L27 22M16 16L5 22"/>'},
  splat:{label:"Splatter",p:{cov:.4,sc:7,f:.25},g:'<circle cx="16" cy="16" r="13"/><circle cx="11" cy="12" r="2"/><circle cx="20" cy="10" r="1.5"/><circle cx="21" cy="20" r="3"/><circle cx="12" cy="21" r="1.5"/>'},
- ice:{label:"Ice",p:{cov:.55,sc:15,f:.5},g:'<circle cx="16" cy="16" r="13"/><path d="M9 12l3 2M20 9l1 3M22 19l-3 1M11 22l2-3M16 16l1 1"/>'}};
+ stencil:{label:"Stencil",p:{s:0,x:0,y:0,rad:.5,f:.1},g:'<circle cx="16" cy="16" r="13"/><path d="M16 7l2.5 6 6 .5-4.6 4 1.6 6.2L16 20.5 10.5 23.7l1.6-6.2-4.6-4 6-.5z"/>'},
+ stamp:{label:"Foil",p:{s:0,x:0,y:0,rad:.3,f:.08,fi:0},g:'<circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="6" fill="currentColor" opacity=".5"/>'},
+ ice:{label:"Ice",p:{cov:.5,sc:9,f:.6},g:'<circle cx="16" cy="16" r="13"/><path d="M9 12l3 2M20 9l1 3M22 19l-3 1M11 22l2-3M16 16l1 1"/>'}};
 const MOLDS={putter:{n:"Putter",rings:[.5,.7],rimS:.88,rimH:1.0,dome:.7},mid:{n:"Mid",rings:[.46,.64,.8],rimS:.9,rimH:.8,dome:.55},fair:{n:"Fairway",rings:[.52,.72],rimS:.91,rimH:.7,dome:.45},drv:{n:"Driver",rings:[.6,.78],rimS:.92,rimH:.55,dome:.35}};
 const uid=()=>Math.random().toString(36).slice(2,8);
 const poolOf=g=>{let L=DYELIST.filter(d=>!d.c);if(g==="Inventory")L=L.filter(d=>d.i);else if(g==="ProChem")L=L.filter(d=>d.g==="ProChem");else if(g==="UV Blast")L=L.filter(d=>/UV Blast/.test(d.g)&&!d.i||/UV Blast/.test(d.n));return L};
@@ -63,8 +65,15 @@ const vn=(x,y)=>{const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,a=fx*fx
  return(hh(ix,iy)*(1-a)+hh(ix+1,iy)*a)*(1-b)+(hh(ix,iy+1)*(1-a)+hh(ix+1,iy+1)*a)*b};
 const fbm=(x,y)=>(vn(x,y)*.55+vn(x*2.1+7,y*2.1+3)*.3+vn(x*4.3+1,y*4.3+9)*.15);
 const sdOf=L=>{let h=0;for(const c of L.id)h=(h*31+c.charCodeAt(0))%97;return h};
+function shapeD(p,x,y){const c=Math.cos(p.rot||0),sn=Math.sin(p.rot||0),dx=x-p.x,dy=y-p.y,xl=dx*c+dy*sn,yl=-dx*sn+dy*c,rho=Math.hypot(xl,yl),th=Math.atan2(yl,xl),R=p.rad;
+ switch(Math.round(p.s)){
+ case 0:return rho-R*(.36+.64*Math.pow(Math.abs(Math.cos(2.5*(th+Math.PI/2))),3));
+ case 1:{const t=xl/(R*.38),fr=t-Math.floor(t);return Math.max((Math.abs(fr-.5)-.27)*R*.38,rho-R*1.5)}
+ case 2:return Math.abs(xl)+Math.abs(yl)-R;
+ default:return Math.max(rho-R,-(Math.hypot(xl-R*.45,yl-R*.1)-R*.85))}}
 function maskW(L,x,y,r,ang){const p=L.p;
- if(L.type!=="full"){const sd=L._sd||(L._sd=sdOf(L)),nz=fbm(x*3.2+sd,y*3.2+sd*.7)-.5,k=Math.min(1,p.f)*(L.type==="dip"?.06:L.type==="ring"?.06:.1);
+ if(L.type==="stencil"||L.type==="stamp")return 1-edge(0,shapeD(p,x,y),Math.max(.008,p.f*.12));
+ if(L.type!=="full"){const sd=L._sd||(L._sd=sdOf(L)),nz=fbm(x*3.2+sd,y*3.2+sd*.7)-.5,k=Math.min(1,p.f)*(L.type==="splat"||L.type==="ice"?.02:L.type==="dip"?.06:L.type==="ring"?.06:.1);
   r+=nz*k*2;ang+=nz*p.f*.7;x+=nz*k;y+=nz*k}
  switch(L.type){
  case"full":return 1;
@@ -74,7 +83,8 @@ function maskW(L,x,y,r,ang){const p=L.p;
  case"spot":return 1-edge(p.rad,Math.hypot(x-p.x,y-p.y),Math.max(.01,p.f*.6*p.rad+.01));
  case"swirl":{const t=ang*p.n/(2*Math.PI)+p.k*r*p.n*.6,fr=t-Math.floor(t);return 1-edge(p.w/2,Math.abs(fr-.5),Math.max(.02,p.f*.5))}
  case"rays":{const t=ang*p.n/(2*Math.PI),fr=t-Math.floor(t);return(1-edge(p.w/2,Math.abs(fr-.5),Math.max(.02,p.f*.5)))*ss(.1,.3,r)}
- case"splat":case"ice":{const sd=L._sd||(L._sd=sdOf(L)),f=fbm(x*p.sc+sd*3,y*p.sc+sd),g=L.type==="ice"?vn(x*p.sc*2.7+sd,y*p.sc*2.7):.5;return edge(1-p.cov,L.type==="ice"?f*.7+g*.3:f,Math.max(.02,p.f*.25))}}
+ case"splat":{const sd=L._sd||(L._sd=sdOf(L)),f=vn(x*p.sc*1.6+sd*3,y*p.sc*1.6+sd),g=vn(x*p.sc*5+sd,y*p.sc*5);return edge(1-p.cov*.9,f*.45+g*.55,Math.max(.02,p.f*.12))}
+ case"ice":{const sd=L._sd||(L._sd=sdOf(L)),a=ang*p.sc*.55,rr=r*p.sc*1.1,f=fbm(a+sd,rr),g=vn(a*3+5,rr*3+sd),ft=(f*.6+g*.4)*(.8+.35*r);return edge(1-p.cov,ft,Math.max(.03,p.f*.35))}}
  return 0}
 const upOf=()=>plastic().up;
 function itemsFor(ws,layers){const up=upOf(),out=[];
@@ -90,16 +100,16 @@ const L2S=new Float32Array(256),S2L=new Uint8Array(4096);
 for(let i=0;i<256;i++){const u=i/255;L2S[i]=u<=.04045?u/12.92:Math.pow((u+.055)/1.055,2.4)}
 for(let i=0;i<4096;i++){const l=i/4095;S2L[i]=Math.round(255*(l<=.0031308?12.92*l:1.055*Math.pow(l,1/2.4)-.055))}
 // height profile of a mold: dome, flight rings, rim bead, edge roll-off; returns slope table dh/dr
-function profile(m){const T=new Float32Array(1025),h=r=>{let v=m.dome*.1*(1-r*r);for(const c of m.rings)v+=.011*Math.exp(-Math.pow((r-c)/.02,2));
+function profile(m){const T=new Float32Array(1025),h=r=>{let v=m.dome*.1*(1-r*r);for(const c of m.rings)v+=.006*Math.exp(-Math.pow((r-c)/.02,2));
   v+=m.rimH*.07*ss(m.rimS,.972,r)-m.rimH*.2*ss(.975,1.0,r)+.012*ss(.12,.2,1-r>0?r:0)*0;v-=.1*(1-ss(.12,.2,r));return v};
  for(let i=0;i<=1024;i++){const r=i/1024;T[i]=(h(Math.min(1.03,r+.003))-h(Math.max(0,r-.003)))/.006}return T}
-const PROF={};
+const PROF={};const L2S2=h=>hexRgb(h).map(t=>L2S[t]);
 function renderDisc(W){
  const layers=S.layers,n=layers.length,pat=layers.some(l=>l.vis&&l.dyes.length&&l.type!=="full"&&l.type!=="dip"&&l.type!=="ring");
- const act=layers.map(l=>l.vis&&l.dyes.length>0),mold=MOLDS[S.mold]||MOLDS.mid,pr=PROF[S.mold]||(PROF[S.mold]=profile(mold));
+ const act=layers.map(l=>l.vis&&l.dyes.length>0&&l.type!=="stamp"),stamps=layers.filter(l=>l.vis&&l.type==="stamp"),mold=MOLDS[S.mold]||MOLDS.mid,pr=PROF[S.mold]||(PROF[S.mold]=profile(mold));
  const cham=plastic().fam==="champion",glow=S.light==="glow"||S.light==="uv",nb=pat?72:NB,lq=pat?14:LQ;
  const cache=new Map(),img=new ImageData(W,W),d=img.data,c=W/2,R=W*.46,ws=new Array(n).fill(0),qs=new Array(n).fill(0);
- const Lx=-.42,Ly=-.52,Lz=.74,Hl=Math.hypot(Lx,Ly,Lz+1),Hx=Lx/Hl,Hy=Ly/Hl,Hz=(Lz+1)/Hl,shin=cham?90:38,sa=cham?.32:.14;
+ const Lx=-.42,Ly=-.52,Lz=.74,Hl=Math.hypot(Lx,Ly,Lz+1),Hx=Lx/Hl,Hy=Ly/Hl,Hz=(Lz+1)/Hl,shin=cham?110:55,sa=cham?.2:.07;
  const base0=(Lz)*1;
  for(let y=0;y<W;y++)for(let x=0;x<W;x++){
   const u=(x+.5-c)/R,v=(y+.5-c)/R,r=Math.hypot(u,v);if(r>1.02||r<.12)continue;
@@ -115,10 +125,14 @@ function renderDisc(W){
   const dif=Math.max(0,gx*Lx+gy*Ly+gz*Lz)/Lz,sp=Math.pow(Math.max(0,gx*Hx+gy*Hy+gz*Hz),shin)*sa;
   const hole=1-ss(.12,.19,r),lip=ss(.955,.995,r);
   let sh=(.9+.1*dif)*(1-.22*hole)*(1-.1*lip)+gr;
-  if(cham){const th=ss(.5,.95,r);sh+=.04*th}   // thin rim of a translucent disc passes more light
+  let tl=0;if(cham)tl=.06*ss(.45,.97,r)*(1-lip*.6)   // thin rim of a translucent disc passes more light
   const ex=(glow?0:sp)+.012;
+  let fm=0,fr=0,fg=0,fb=0;
+  for(const st of stamps){const m=maskW(st,u,v,r,0);if(m>fm){fm=m;const f=L2S2(FOIL[st.p.fi|0]||FOIL[1]);fr=f[0];fg=f[1];fb=f[2]}}
+  let ex2=ex,sr=rgb[0],sg=rgb[1],sb=rgb[2];
+  if(fm>0){const stripe=.75+.25*Math.sin((u*1.7-v*1.1)*9+3*gx);sr=sr*(1-fm)+fr*stripe*fm;sg=sg*(1-fm)+fg*stripe*fm;sb=sb*(1-fm)+fb*stripe*fm;ex2=ex+fm*(.12+Math.pow(Math.max(0,gx*Hx+gy*Hy+gz*Hz),12)*.5)}
   const a=clamp((1-r)*R/1.1,0,1)*clamp((r-.13)*R/1.1,0,1),k=(y*W+x)*4;
-  d[k]=S2L[Math.min(4095,Math.max(0,(rgb[0]*sh+ex)*4095|0))];d[k+1]=S2L[Math.min(4095,Math.max(0,(rgb[1]*sh+ex)*4095|0))];d[k+2]=S2L[Math.min(4095,Math.max(0,(rgb[2]*sh+ex)*4095|0))];d[k+3]=a*255}
+  d[k]=S2L[Math.min(4095,Math.max(0,(sr*(sh+tl)+ex2)*4095|0))];d[k+1]=S2L[Math.min(4095,Math.max(0,(sg*(sh+tl)+ex2)*4095|0))];d[k+2]=S2L[Math.min(4095,Math.max(0,(sb*(sh+tl)+ex2)*4095|0))];d[k+3]=a*255}
  return img}
 let fastT=null;
 function paint(fast){
@@ -217,6 +231,8 @@ $("#px").onclick=closePick;$("#sheet").addEventListener("click",e=>{if(e.target.
 // ---------- panel ----------
 const EYE='<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const SHAPES={
+ stencil:[["Shape","s",0,3,L=>L.p.s,(L,v)=>L.p.s=v],["X","x",-95,95,L=>Math.round(L.p.x*100),(L,v)=>L.p.x=v/100],["Y","y",-95,95,L=>Math.round(L.p.y*100),(L,v)=>L.p.y=v/100],["Size","rad",8,90,L=>Math.round(L.p.rad*100),(L,v)=>L.p.rad=v/100],["Turn","rot",-180,180,L=>Math.round((L.p.rot||0)*57.296),(L,v)=>L.p.rot=v/57.296]],
+ stamp:[["Shape","s",0,3,L=>L.p.s,(L,v)=>L.p.s=v],["Foil","fi",0,3,L=>L.p.fi|0,(L,v)=>L.p.fi=v],["X","x",-95,95,L=>Math.round(L.p.x*100),(L,v)=>L.p.x=v/100],["Y","y",-95,95,L=>Math.round(L.p.y*100),(L,v)=>L.p.y=v/100],["Size","rad",8,90,L=>Math.round(L.p.rad*100),(L,v)=>L.p.rad=v/100],["Turn","rot",-180,180,L=>Math.round((L.p.rot||0)*57.296),(L,v)=>L.p.rot=v/57.296]],
  swirl:[["Arms","n",1,8,L=>L.p.n,(L,v)=>L.p.n=v],["Twist","k",-30,30,L=>Math.round(L.p.k*10),(L,v)=>L.p.k=v/10],["Width","w",10,90,L=>Math.round(L.p.w*100),(L,v)=>L.p.w=v/100]],
  rays:[["Bands","n",2,24,L=>L.p.n,(L,v)=>L.p.n=v],["Width","w",10,90,L=>Math.round(L.p.w*100),(L,v)=>L.p.w=v/100]],
  splat:[["Cover","cov",5,90,L=>Math.round(L.p.cov*100),(L,v)=>L.p.cov=v/100],["Scale","sc",2,30,L=>Math.round(L.p.sc),(L,v)=>L.p.sc=v]],
@@ -233,7 +249,7 @@ function layerCard(L){const sel=L.id===S.sel;
   L.dyes.forEach((d,i)=>{h+=`<div class="dr"><button class="dsw" data-act="dyepick" data-i="${i}"><i style="background:${dyeHex(d.n)}"></i></button><button class="dn" data-act="dyepick" data-i="${i}">${esc(d.n)}</button><span class="pc" data-for="${L.id}s${i}">${Math.round(d.s*100)}%</span><button class="ic" data-act="dyedel" data-i="${i}">×</button></div>`+
    `<input type="range" min="5" max="150" value="${Math.round(d.s*100)}" data-id="${L.id}" data-k="s" data-i="${i}" style="--v:${(Math.round(d.s*100)-5)/145*100}%">`});
   h+=`<div class="row" style="margin-top:10px"><button class="g" data-act="dyeadd">+ Dye</button></div>`;
-  if(L.type!=="full"){h+=`<div class="lbl">Shape</div>`+SHAPES[L.type].map(([nm,k,lo,hi,get],i)=>slider(L.id,"p"+k,i,lo,hi,get(L),nm,k==="a"||(k==="w"&&L.type==="wedge")?"°":(k==="n"||k==="sc")?"":"%")).join("")+slider(L.id,"pf",9,0,100,Math.round(L.p.f*100),"Softness","%")+
+  if(L.type!=="full"){h+=`<div class="lbl">Shape</div>`+SHAPES[L.type].map(([nm,k,lo,hi,get],i)=>slider(L.id,"p"+k,i,lo,hi,get(L),nm,k==="a"||(k==="w"&&L.type==="wedge")?"°":(k==="n"||k==="sc"||k==="s"||k==="fi")?"":(k==="rot")?"°":"%")).join("")+slider(L.id,"pf",9,0,100,Math.round(L.p.f*100),"Softness","%")+
    `<div class="foot"><button data-act="reshape" class="${UI.edit?"on":""}">Reshape</button><button data-act="dup">Duplicate</button><button data-act="del" class="dg">Delete</button></div>`}
   h+=`</div>`}
  return h+`</div>`}
@@ -274,7 +290,7 @@ body.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t)r
  else if(a==="vis"){const l=S.layers.find(x=>x.id===t.dataset.id);l.vis=!l.vis;commit();all()}
  else if(a==="addtoggle"){S.addOpen=!S.addOpen;panel()}
  else if(a==="addlayer"){const ty=t.dataset.t,n=S.layers.filter(l=>l.type===ty).length,pool=poolOf("Inventory"),used=new Set(S.layers.flatMap(l=>l.dyes.map(d=>d.n))),pick=(pool.find(d=>!used.has(d.n))||pool[0]).n;
-  const N={id:uid(),type:ty,name:TYPES[ty].label+(n?" "+(n+1):""),vis:true,dyes:[{n:pick,s:1}],p:Object.assign({},TYPES[ty].p)};S.layers.push(N);S.sel=N.id;S.addOpen=false;commit();all();flash(1300)}
+  const N={id:uid(),type:ty,name:TYPES[ty].label+(n?" "+(n+1):""),vis:true,dyes:ty==="stamp"?[]:[{n:pick,s:1}],p:Object.assign({},TYPES[ty].p)};S.layers.push(N);S.sel=N.id;S.addOpen=false;commit();all();flash(1300)}
  else if(a==="dyepick"){const i=+t.dataset.i;openPick(n=>{L.dyes[i].n=n;commit();all()})}
  else if(a==="dyeadd")openPick(n=>{L.dyes.push({n,s:1});commit();all()});
  else if(a==="dyedel"){L.dyes.splice(+t.dataset.i,1);commit();all()}
