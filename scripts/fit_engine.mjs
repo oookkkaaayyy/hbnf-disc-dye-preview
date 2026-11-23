@@ -16,8 +16,9 @@ function filmTarget(n,hex){
  const t=h.opaqueTargets[n]||h.opaqueTargets[alias(n)];if(t)return{hex:t,measured:true};
  // swatch -> film map learned from the 6 measured dyes (vendor swatch vs owner film photo on white Star):
  // L* x0.92 (0.88-0.93, Onyx and Blue excepted), chroma x0.93 (0.86-0.94 for fluorescent greens/oranges/reds), hue -4 deg (0 to -9 toward yellow)
- const l=lab(hex),C=Math.hypot(l[1],l[2]),H=Math.atan2(l[2],l[1])-(C>20?(l[0]>70?8:4)*Math.PI/180:0);
- const L=l[0]>25?l[0]*.92:l[0],Cn=C*(C>40?.91:.97);
+ // map re-derived 2026-11-23 (leave-one-out mean 2.8 dE2000 vs 3.5 for the previous L*.92/C*.91/hue-4 map): L* x0.90, chroma x1.0 (measured ratios 0.95-1.06), hue -3 deg; neon yellow-greens (hue 88-135, L*>70) shift +6 deg toward green (measured Green +9.6, shrunk 0.6; single sample)
+ const l=lab(hex),C=Math.hypot(l[1],l[2]),hd=(Math.atan2(l[2],l[1])*57.3+360)%360,dh=C>20?(l[0]>70&&hd>=88&&hd<=135?6:-3):0,H=Math.atan2(l[2],l[1])+dh*Math.PI/180;
+ const L=l[0]>25?l[0]*.90:l[0],Cn=C;
  return{hex:labToLinHex([L,Cn*Math.cos(H),Cn*Math.sin(H)]),measured:false};
 }
 function labToLinHex([L,a,b]){const fy=(L+16)/116,fx=fy+a/500,fz=fy-b/200,f=t=>t**3>216/24389?t**3:(116*t-16)/(24389/27);
@@ -43,6 +44,12 @@ DE.PRM.star.Sx=+(process.env.SXS||.4);// ESTIMATE: dyed skin over opaque substra
 let ACAP=70,USE_ANCH=false,MUMAX=720,SMAX=95,SELFABS=false;
 const clampP=p=>{const q=p.slice();for(let i=0;i<q.length;i+=3){q[i]=Math.min(MUMAX,Math.max(390,q[i]));q[i+1]=Math.min(SMAX,Math.max(16,q[i+1]));q[i+2]=Math.max(0,Math.min(ACAP,q[i+2]))}return q};
 const toBands=p=>{const b=[];for(let i=0;i<p.length;i+=3)if(p[i+2]>1e-3)b.push([p[i],p[i+1],p[i+2]]);return b};
+// ---- UV365 emission priors by hue class (src/fluor_priors.json) + provenance labels ----
+const PRI=JSON.parse(fs.readFileSync(here("../src/fluor_priors.json"),"utf8")).classes;
+const PINK_BLUE=+(process.env.PINK_BLUE||.8);
+const hueClass=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let H=0;if(d){H=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;H*=60;if(H<0)H+=360}
+ if(H>=345||H<8)return"red";if(H<48)return"orange";if(H<78)return"yellow";if(H<110)return"lime";if(H<165)return"green";if(H<200)return"cyan";if(H<255)return"blue";if(H<295)return"purple";return"pink"};
+const EMFIX={};
 const white="#F4F2E8";
 function fitDye(n,info){
  const tg=filmTarget(n,info.hex),tl=lab2(tg.hex),m=META[n]||META[alias(n)]||{};
@@ -51,8 +58,8 @@ function fitDye(n,info){
  let phi0=Math.min(.7,(m.fluor||0)*.45);
  // emission band from the dye's UV color
  let em=null;
- if(m.fluor>0&&m.uvColor){const ul=lab(m.uvColor);let best=1e9,bm=520;for(let mu=430;mu<=690;mu+=5){const s=DE.lam.map(l=>DE.gau(l,mu,22)*1.3);const e=Math.abs(Math.atan2(DE.labOfSpec(s)[2],DE.labOfSpec(s)[1])-Math.atan2(ul[2],ul[1]));const ee=Math.min(e,2*Math.PI-e);if(ee<best){best=ee;bm=mu}}em=[bm,22]}
- {let hd=1e9;if(em&&m.uvColor){const ul=lab(m.uvColor);const e=Math.abs(Math.atan2(ul[2],ul[1])-Math.atan2(tl[2],tl[1]));hd=Math.min(e,2*Math.PI-e)*57.3}SELFABS=!!(em&&hd<40&&em[0]>=525);MUMAX=720;if(!(em&&hd<40&&em[0]>=525))phi0=Math.min(.7,(m.fluor||0)*.08);}
+ if(m.fluor>0&&m.uvColor){const c=PRI[hueClass(m.uvColor)];em=EMFIX[n]?EMFIX[n].slice():c.em.slice()}// daylight emission = UV emission (Kasha rule: one emission spectrum per dye); centre from the literature hue-class prior, refined by the UV fit
+ {let hd=1e9;if(em&&m.uvColor){const ul=lab(m.uvColor);const e=Math.abs(Math.atan2(ul[2],ul[1])-Math.atan2(tl[2],tl[1]));hd=Math.min(e,2*Math.PI-e)*57.3}SELFABS=!!(em&&hd<40&&em[0]>=515);MUMAX=720;if(!(em&&hd<40&&em[0]>=515))phi0=Math.min(.7,(m.fluor||0)*.08);}
  const evalP=(p,phi)=>{const q=clampP(p);DE.CAT[n]={b:toBands(q),phi:phi,em:em||[520,22],aff:1,sd:.15};
   const Rr=DE.opaque?null:null;
   const items=[{name:n,s:1}];const o=DE.render({baseHex:white,family:"star",items},{});let pen=0;if(em&&SELFABS){const A=DE.absorb(DE.CAT[n],1),ix=Math.round((em[0]-400)/10);pen=.6*Math.max(0,A[Math.min(30,Math.max(0,ix))]-2.0)}
@@ -99,15 +106,21 @@ const zoneOf={plate:.35,shoulder:.72,rim:.93};
 const nameMap={"UV Blast Green":"UV Blast Green","UV Blast Blaze Orange":"UV Blast Blaze Orange"};
 const ZP=h.opticalPathAt?zr=>h.opticalPathAt(zr,{translucency:78}):zr=>zr;
 const P=DE.PRM.champion;if(process.env.CHQB!==undefined)P.qb=process.env.CHQB==='tie'?'tie':+process.env.CHQB;if(process.env.CHSD!==undefined)P.sd=+process.env.CHSD;if(process.env.STSD!==undefined)DE.PRM.star.sd=+process.env.STSD;
+if(process.env.G0!==undefined)P.g0=+process.env.G0;
 const cl=(v,a,b)=>Math.min(b,Math.max(a,v));
 function champErr(p,verbose){
- P.kS=Math.abs(p[0]);P.kT=Math.abs(p[1]);P.pw=Math.abs(p[2]);P.gT=Math.abs(p[3]);P.Sx=cl(Math.abs(p[4]),.03,.6);P.w.outdoor.rim=cl(p[5],.1,1);P.w.outdoor.shoulder=cl(p[6],.1,1);P.rim=cl(p[7],0,.4);
+ P.kS=cl(Math.abs(p[0]),.1,3);P.kT=cl(Math.abs(p[1]),.2,3);P.pw=cl(Math.abs(p[2]),.4,1.2);P.gT=cl(Math.abs(p[3]),1,1.6);P.Sx=cl(Math.abs(p[4]),.03,.6);P.w.outdoor.rim=cl(p[5],.3,1);P.w.outdoor.shoulder=cl(p[6],.3,1);P.rim=cl(p[7],.04,.25);
  let s=0,n=0;const rows=[];
  for(const dn of Object.keys(nameMap))for(const z of["plate","shoulder","rim"]){
   const items=[{name:dn,s:1}],pr=DE.predict({baseHex:base,transHex:trans,family:"champion",scene:"outdoor",zone:z,path:Math.pow(ZP(zoneOf[z]),1),items},{});
   const e=DE.de2000(lab2(A.colors[dn][z]),DE.labOf(pr.lin.map(v=>Math.min(1,Math.max(0,v)))));s+=e;n++;if(verbose)rows.push([dn,z,A.colors[dn][z],pr.hex,e.toFixed(1)]);}
- if(verbose)rows.forEach(r=>console.log(r.join(" ")));return s/n;
+ const ow=ownerErr(verbose);
+ if(verbose)rows.forEach(r=>console.log(r.join(" ")));return (s+ow.s*OWN_W)/(n+ow.n*OWN_W);
 }
+// owner undyed Champion discs on white paper (research/owner-champion-photos-20261121.md): transmission colour = plate, undyed, so zone behaviour of the base plastic is constrained without any dye
+const OWNER={orange:["#FF971A","#FC8528","#FF722F"],red:["#E18172","#EA7C6C","#BE4043"],glow:["#FCF9D4","#F0E2C1","#E6D9AF"]};
+const OWN_W=+(process.env.OWN_W||1);
+function ownerErr(verbose){let s=0,n=0;for(const [k,v] of Object.entries(OWNER))["shoulder","rim"].forEach((z,i)=>{const pr=DE.predict({baseHex:v[0],transHex:v[0],family:"champion",scene:"outdoor",zone:z,path:ZP(zoneOf[z]),items:[]},{});const e=DE.de2000(lab2(v[i+1]),DE.labOf(pr.lin.map(x=>Math.min(1,Math.max(0,x)))));s+=e;n++;if(verbose)console.log("owner undyed",k,z,v[i+1],pr.hex,e.toFixed(1))});return{s,n}}
 function champFit(x0,rounds){let best=nm(champErr,x0,[.15,.4,.15,.2,.1,.1,.1,.03],400);const rr=DE.rng(5);
  for(let k=0;k<rounds;k++){const xs=best.x.map((v,i)=>v*(1+(rr()-.5)*(i>=5?.6:.8)));const q=nm(champErr,xs,[.1,.3,.1,.15,.05,.08,.08,.03],400);if(q.f<best.f)best=q}
  return nm(champErr,best.x,[.04,.12,.04,.06,.02,.03,.03,.01],300)}
@@ -118,11 +131,8 @@ const AL={"Green UV Blast":"UV Blast Green","Flo Red UV Blast":"UV Blast Red","F
 for(const [a,b] of Object.entries(AL))if(DE.CAT[b])DE.CAT[a]=DE.CAT[b];
 for(const k of Object.keys(DE.CAT)){const pk="ProChem "+k;if(DE.CAT[pk]&&!DE.CAT[k])DE.CAT[k]=DE.CAT[pk]}
 
-// ---- UV365 emission priors by hue class (src/fluor_priors.json) + provenance labels ----
-const PRI=JSON.parse(fs.readFileSync(here("../src/fluor_priors.json"),"utf8")).classes;
-const PINK_BLUE=+(process.env.PINK_BLUE||.8);
-const hueClass=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let H=0;if(d){H=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;H*=60;if(H<0)H+=360}
- if(H>=345||H<8)return"red";if(H<48)return"orange";if(H<78)return"yellow";if(H<110)return"lime";if(H<165)return"green";if(H<200)return"cyan";if(H<255)return"blue";if(H<295)return"purple";return"pink"};
+// ---- UV365 emission fit (function uvPass) ----
+function uvPass(){
 for(const [k,e] of Object.entries(DE.CAT)){
  const m=META[k]||META[alias(k)]||{};
  const uvc=m.uvColor||(e.uvAbs?"#7DEBFF":null);
@@ -134,8 +144,20 @@ for(const [k,e] of Object.entries(DE.CAT)){
   const r=nm(uvErr,[c0,e.uvem[1],e.uvem2?e.uvem2[2]:.5,e.uvphi],[10,5,.3,.15],240);uvErr(r.x);
   e.uvprov="estimate: emission band fitted to the vendor-stated UV colour, bounded to +-42 nm of the literature hue-class prior (JAIC 44-02, Rhodamine refs, PhotochemCAD Stokes shifts); replace with measured UV photo"}
  const measured=!!(h.opaqueTargets[k]||h.opaqueTargets[alias(k)]);
- e.prov=measured?"film measured on white Star (owner photo); bands fitted":"ESTIMATE: film target = vendor swatch with L*0.9 (swatch to film ratio 0.87-0.94 on the 6 measured dyes); replace with controlled-source photo of this dye on white Star";
+ e.prov=measured?"film measured on white Star (owner photo); bands fitted":"ESTIMATE: film target = vendor swatch mapped L*x0.90, hue -3 deg (LOO error 2.8 dE2000 on the 6 measured dyes); replace with controlled-source photo of this dye on white Star";
  e.est=!measured;
 }
-fs.writeFileSync(here("../src/catalog.generated.js"),"/*CATALOG-BEGIN*/\nObject.assign(DE.CAT,"+JSON.stringify(DE.CAT)+");\nObject.assign(DE.PRM.champion,"+JSON.stringify({kS:P.kS,kT:P.kT,pw:P.pw,gT:P.gT,Sx:P.Sx,qb:P.qb,sd:P.sd})+");\nDE.PRM.champion.w.outdoor.rim="+P.w.outdoor.rim+";DE.PRM.champion.w.outdoor.shoulder="+P.w.outdoor.shoulder+";DE.PRM.champion.rim="+P.rim+";\nDE.PRM.star.Sx="+DE.PRM.star.Sx+";\nDE.PRM.tq="+DE.PRM.tq+";\n/*CATALOG-END*/\n");
+}
+uvPass();
+// second pass: daylight emission tied to the fitted UV emission band, then refit films, Champion process and UV
+for(let pass=0;pass<2;pass++){
+ for(const [k,e] of Object.entries(DE.CAT))if(e.uvem&&!e.uvAbs&&e.phi>0)EMFIX[k.replace(/^(ProChem |iDye Poly )/,"")===k?k:k]=e.uvem.slice();
+ for(const k of Object.keys(DE.CAT))delete DE.CAT[k];
+ USE_ANCH=true;results=fitFilms();r0=champFit(r0.x,6);
+ for(const [a,b] of Object.entries(AL))if(DE.CAT[b])DE.CAT[a]=DE.CAT[b];
+ for(const k of Object.keys(DE.CAT)){const pk="ProChem "+k;if(DE.CAT[pk]&&!DE.CAT[k])DE.CAT[k]=DE.CAT[pk]}
+ uvPass();
+}
+champErr(r0.x,true);
+fs.writeFileSync(here("../src/catalog.generated.js"),"/*CATALOG-BEGIN*/\nObject.assign(DE.CAT,"+JSON.stringify(DE.CAT)+");\nObject.assign(DE.PRM.champion,"+JSON.stringify({kS:P.kS,kT:P.kT,pw:P.pw,gT:P.gT,g0:P.g0,Sx:P.Sx,qb:P.qb,sd:P.sd})+");\nDE.PRM.champion.w.outdoor.rim="+P.w.outdoor.rim+";DE.PRM.champion.w.outdoor.shoulder="+P.w.outdoor.shoulder+";DE.PRM.champion.rim="+P.rim+";\nDE.PRM.star.Sx="+DE.PRM.star.Sx+";\nDE.PRM.tq="+DE.PRM.tq+";\n/*CATALOG-END*/\n");
 const ds=results.map(r=>r.dE);console.log("films mean dE",(ds.reduce((a,b)=>a+b,0)/ds.length).toFixed(2),"max",Math.max(...ds).toFixed(2));
