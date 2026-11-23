@@ -109,5 +109,19 @@ console.log("champion anchors mean dE2000",r0.f.toFixed(2));champErr(r0.x,true);
 const AL={"Green UV Blast":"UV Blast Green","Flo Red UV Blast":"UV Blast Red","Flo Orange / Blaze Orange UV":"UV Blast Blaze Orange","Clear UV Blast":"UV Blast Clear","Blue":"iDye Poly Blue","Crimson":"iDye Poly Crimson","Onyx":"iDye Poly Onyx"};
 for(const [a,b] of Object.entries(AL))if(DE.CAT[b])DE.CAT[a]=DE.CAT[b];
 for(const k of Object.keys(DE.CAT)){const pk="ProChem "+k;if(DE.CAT[pk]&&!DE.CAT[k])DE.CAT[k]=DE.CAT[pk]}
+
+// ---- UV365 emission priors by hue class (src/fluor_priors.json) + provenance labels ----
+const PRI=JSON.parse(fs.readFileSync(here("../src/fluor_priors.json"),"utf8")).classes;
+const PINK_BLUE=+(process.env.PINK_BLUE||.8);
+const hueClass=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let H=0;if(d){H=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;H*=60;if(H<0)H+=360}
+ if(H>=345||H<8)return"red";if(H<48)return"orange";if(H<78)return"yellow";if(H<110)return"lime";if(H<165)return"green";if(H<200)return"cyan";if(H<255)return"blue";if(H<295)return"purple";return"pink"};
+for(const [k,e] of Object.entries(DE.CAT)){
+ const m=META[k]||META[alias(k)]||{};
+ const uvc=m.uvColor||(e.uvAbs?"#7DEBFF":null);
+ if(e.phi>0&&uvc){const c=PRI[hueClass(uvc)];e.uvem=e.uvAbs?[474,44]:c.em;e.uvphi=c.uvphi;if(hueClass(uvc)==="pink")e.uvem2=[455,30,PINK_BLUE];e.uvprov="estimate: hue-class emission prior from UV color (JAIC 44-02, Rhodamine refs); replace with measured UV photo"}
+ const measured=!!(h.opaqueTargets[k]||h.opaqueTargets[alias(k)]);
+ e.prov=measured?"film measured on white Star (owner photo); bands fitted":"ESTIMATE: film target = vendor swatch with L*0.9 (swatch to film ratio 0.87-0.94 on the 6 measured dyes); replace with controlled-source photo of this dye on white Star";
+ e.est=!measured;
+}
 fs.writeFileSync(here("../src/catalog.generated.js"),"/*CATALOG-BEGIN*/\nObject.assign(DE.CAT,"+JSON.stringify(DE.CAT)+");\nObject.assign(DE.PRM.champion,"+JSON.stringify({kS:P.kS,kT:P.kT,pw:P.pw,gT:P.gT})+");\nDE.PRM.tq="+DE.PRM.tq+";\n/*CATALOG-END*/\n");
 const ds=results.map(r=>r.dE);console.log("films mean dE",(ds.reduce((a,b)=>a+b,0)/ds.length).toFixed(2),"max",Math.max(...ds).toFixed(2));
