@@ -10,7 +10,7 @@ const DE=(()=>{
  const PRM={tq:3,             // process parameters per optical family, fitted by scripts/fit_engine.mjs
   star:{Sx:.4,cmax:1.0,rim:.08,tr:0,sd:0},
   metal:{Sx:.06},
-  champion:{qb:"tie",Sx:.35,cmax:1.0,rim:.12,tr:1,sd:0,kS:.55,kT:1.5,pw:.75,gT:1.38,w:{outdoor:{plate:1,shoulder:.75,rim:.5},surface:{plate:.09,shoulder:.04,rim:.04},backlit:{plate:1,shoulder:.95,rim:.8}}}
+  champion:{g0:.3,qb:"tie",bt:.38,bf:.08,Sx:.35,cmax:1.0,rim:.12,tr:1,sd:0,kS:.55,kT:1.5,pw:.75,gT:1.38,w:{outdoor:{plate:1,shoulder:.75,rim:.5},surface:{plate:.09,shoulder:.04,rim:.04},backlit:{plate:1,shoulder:.95,rim:.8}}}
  };
  const famOf=o=>/champion/.test(o||"")?"champion":"star";
  const absorb=(d,k)=>{const A=new Array(N).fill(0);if(!d)return A;for(const [mu,sg,a] of d.b)for(let i=0;i<N;i++)A[i]+=a*gau(lam[i],mu,sg);for(let i=0;i<N;i++)A[i]*=k;return A};
@@ -23,7 +23,7 @@ const DE=(()=>{
  // Uptake. Dyes in ONE bath (a blend) compete for the same sites (Langmuir, affinity-weighted). Separate baths
  // (layers, item.b) do not displace each other, so their dye loads add and absorbances add in the film (order is
  // irrelevant); a soft total cap (TOTCAP) stands in for the plastic running out of sites altogether.
- const TOTCAP=3.2,LAM=.4,VEIL=.008;
+ const EST_DE=2.8,TOTCAP=3.2,LAM=.2,VEIL=.008;
  function conc(items){
   const out=new Array(items.length).fill(0),bs=[...new Set(items.map(it=>it.b||0))],bt=[];
   for(const b of bs){
@@ -55,10 +55,10 @@ const DE=(()=>{
    const d=CAT[it.name];if(!d||!d.phi)return;
    const A=absorb(d,c[i]),qf=1/(1+Math.pow(Math.max(...A)*(opt&&opt.cscale||1)/PRM.tq,2)),share=tauTotal.map((t,j)=>t>1e-9?A[j]/t:0);
    const bk=opt&&opt.beta;
-   let abs=0;for(let j=0;j<N;j++)abs+=(1-Math.exp(-2*tauTotal[j]*(bk?bk[j]:1)))*share[j]*SP.d65w[j];
+   let abs=0;for(let j=0;j<N;j++){if(lam[j]<=d.em[0]+10)abs+=(1-Math.exp(-2*tauTotal[j]*(bk?bk[j]:1)))*share[j]*SP.d65w[j]}// excitation only at or below the emission band (Stokes shift; no anti-Stokes pumping)
    const norm=d.em?(()=>{let s=0;for(let j=0;j<N;j++)s+=gau(lam[j],d.em[0],d.em[1]);return s})():1;
    let be=1;if(bk){let ws=0,wb=0;for(let j=0;j<N;j++){const g=gau(lam[j],d.em[0],d.em[1]);ws+=g;wb+=g*bk[j]}be=ws>0?wb/ws:1}
-   for(let j=0;j<N;j++)em[j]+=qf*d.phi*abs*be*gau(lam[j],d.em[0],d.em[1])/norm/SP.d65w[j];
+   for(let j=0;j<N;j++)em[j]+=qf*d.phi*abs*be*gau(lam[j],d.em[0],d.em[1])/norm/SP.d65w[j]*Math.exp(-(opt&&opt.outf!==undefined?opt.outf:.7)*tauTotal[j]);
   });
   return em;
  }
@@ -80,7 +80,7 @@ const DE=(()=>{
  function translucent(baseHex,transHex,items,fam,scene,zone,path,opt){
   const P=PRM.champion,tau=tauOf(items,opt?.mult);
   const Rs=P.sd?toExt(kmLayer(toInt(baseSpec(baseHex)),tau.map(v=>v*P.kS),P.Sx)):kmLayer(baseSpec(baseHex),tau.map(v=>v*P.kS),P.Sx);
-  const pe=Math.pow(Math.max(path,.2)/.74,P.qb==="tie"?P.pw:(P.qb||0)),T0=baseSpec(transHex).map(v=>Math.pow(v,pe)),T=T0.map((v,i)=>Math.min(1.4,v*Math.exp(-2*tau[i]*P.kT*Math.pow(path,P.pw))*P.gT));
+  const pe=Math.pow(Math.max(path,.2)/.74,P.qb==="tie"?P.pw:(P.qb||0)),T0=(transHex?baseSpec(transHex).map(v=>Math.pow(v,pe)):baseSpec(baseHex).map(v=>Math.pow(Math.max(0,v-P.bf)/(1-P.bf),P.bt*pe))),tm=Math.max(0,...tau)*P.kT*Math.pow(path,P.pw),gE=1+(P.gT-1)*(1-Math.exp(-tm/P.g0)),T=T0.map((v,i)=>Math.min(1.4,v*Math.exp(-2*tau[i]*P.kT*Math.pow(path,P.pw))*gE));
   const w=(P.w[scene]||P.w.outdoor)[zone];
   let R=Rs.map((v,i)=>v*(1-w)+T[i]*w);
   if(!opt?.noFluor){const f=fluor(items,tau.map(v=>v*P.kS),{cscale:P.kS*P.kT*Math.pow(path,P.pw)});R=R.map((v,i)=>v+f[i]*(scene==="backlit"?.3:1))}
@@ -122,7 +122,7 @@ const DE=(()=>{
   spec={...spec,items:merge(spec.items).map(it=>pl?{...it,s:it.s*pl.up}:it)};
   const fam=famOf(pl?pl.fam:spec.family);
   if(spec.metal)opt={...(opt||{}),metal:true};
-  const R=fam==="champion"?translucent(spec.baseHex,spec.transHex||spec.baseHex,spec.items,fam,spec.scene||"outdoor",spec.zone||"plate",spec.path??.5,opt)
+  const R=fam==="champion"?translucent(spec.baseHex,spec.transHex,spec.items,fam,spec.scene||"outdoor",spec.zone||"plate",spec.path??.5,opt)
                            :opaque(spec.baseHex,spec.items,fam,opt);
   return R;
  }
@@ -139,7 +139,7 @@ const DE=(()=>{
     const Rm=render({...spec,items},opt);Pm.Sx=sx;labs.push(labOf(SP.toLin(Rm).map(v=>Math.min(1,Math.max(0,v)))));
    }
    const c=labOf(out.lin.map(v=>Math.min(1,Math.max(0,v)))),d=labs.map(l=>de2000(c,l)).sort((a,b)=>a-b);
-   out.spread=d[Math.floor(.9*(d.length-1))];out.lo=labs.reduce((a,l)=>l[0]<a[0]?l:a);out.hi=labs.reduce((a,l)=>l[0]>a[0]?l:a);
+   out.spread=Math.hypot(d[Math.floor(.9*(d.length-1))],EST_DE*Math.sqrt(spec.items.filter(i=>CAT[i.name]?.est).length));out.lo=labs.reduce((a,l)=>l[0]<a[0]?l:a);out.hi=labs.reduce((a,l)=>l[0]>a[0]?l:a);
   }
   // evidence flags: situations the public dataset covers poorly (used by the UI to lower the confidence label)
   {const ev=[],its=spec.items,bths=new Set(its.map(i=>i.b||0)).size,pl=spec.plastic?plasticOf(spec.plastic):null;
