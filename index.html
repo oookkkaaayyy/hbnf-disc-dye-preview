@@ -469,7 +469,7 @@ const TYPES={
  stencil:{label:"Stencil",p:{s:0,x:0,y:0,rad:.5,f:.1},g:'<circle cx="16" cy="16" r="13"/><path d="M16 7l2.5 6 6 .5-4.6 4 1.6 6.2L16 20.5 10.5 23.7l1.6-6.2-4.6-4 6-.5z"/>'},
  stamp:{label:"Foil",p:{s:0,x:0,y:0,rad:.3,f:.08,fi:0},g:'<circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="6" fill="currentColor" opacity=".5"/>'},
  ice:{label:"Ice",p:{cov:.5,sc:9,f:.6},g:'<circle cx="16" cy="16" r="13"/><path d="M9 12l3 2M20 9l1 3M22 19l-3 1M11 22l2-3M16 16l1 1"/>'}};
-const MOLDS={putter:{n:"Putter",rings:[.5,.7],rimS:.88,rimH:1.0,dome:.7},mid:{n:"Mid",rings:[.46,.64,.8],rimS:.9,rimH:.8,dome:.55},fair:{n:"Fairway",rings:[.52,.72],rimS:.91,rimH:.7,dome:.45},drv:{n:"Driver",rings:[.6,.78],rimS:.92,rimH:.55,dome:.35}};
+const MOLDS={putter:{n:"Putter",rings:[],rimS:.88,rimH:1.0,dome:.7},mid:{n:"Mid",rings:[],rimS:.9,rimH:.8,dome:.55},fair:{n:"Fairway",rings:[],rimS:.91,rimH:.7,dome:.45},drv:{n:"Driver",rings:[],rimS:.92,rimH:.55,dome:.35}};
 const uid=()=>Math.random().toString(36).slice(2,8);
 const poolOf=g=>{let L=DYELIST.filter(d=>!d.c);if(g==="Inventory")L=L.filter(d=>d.i);else if(g==="ProChem")L=L.filter(d=>d.g==="ProChem");else if(g==="UV Blast")L=L.filter(d=>/UV Blast/.test(d.g)&&!d.i||/UV Blast/.test(d.n));return L};
 const GROUPS=["Inventory","All","ProChem","UV Blast"];
@@ -536,7 +536,7 @@ const NB=160,LQ=20;
 const L2S=new Float32Array(256),S2L=new Uint8Array(4096);
 for(let i=0;i<256;i++){const u=i/255;L2S[i]=u<=.04045?u/12.92:Math.pow((u+.055)/1.055,2.4)}
 for(let i=0;i<4096;i++){const l=i/4095;S2L[i]=Math.round(255*(l<=.0031308?12.92*l:1.055*Math.pow(l,1/2.4)-.055))}
-// height profile of a mold: dome, flight rings, rim bead, edge roll-off; returns slope table dh/dr
+// height profile of a mold: dome, rim bead, edge roll-off; returns slope table dh/dr
 function profile(m){const T=new Float32Array(1025),h=r=>{let v=m.dome*.1*(1-r*r);for(const c of m.rings)v+=.006*Math.exp(-Math.pow((r-c)/.02,2));
   v+=m.rimH*.07*ss(m.rimS,.972,r)-m.rimH*.2*ss(.975,1.0,r)+.012*ss(.12,.2,1-r>0?r:0)*0;v-=.1*(1-ss(.12,.2,r));return v};
  for(let i=0;i<=1024;i++){const r=i/1024;T[i]=(h(Math.min(1.03,r+.003))-h(Math.max(0,r-.003)))/.006}return T}
