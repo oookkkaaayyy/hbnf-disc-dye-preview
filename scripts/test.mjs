@@ -11,11 +11,12 @@ const Ls=hex=>lab(hex)[0],Cs=hex=>Math.hypot(lab(hex)[1],lab(hex)[2]);
 for(const d of h.dyes){if(!d[3]&&!DE.CAT[d[1]])ok(false,"catalog missing "+d[1])}
 // 1 measured Star film targets
 let s=0,n=0;for(const [nm,t] of Object.entries(h.opaqueTargets)){const e=de2(P(star,it([nm,1])).hex,t);s+=e;n++;ok(e<8,`film ${nm} dE2000 ${e.toFixed(1)}`)}
-ok(s/n<4,"film mean dE2000 "+(s/n).toFixed(2));
+ok(s/n<.5,"film mean dE2000 "+(s/n).toFixed(2));
 // 2 Champion anchors
 {const A=h.hbnfChampionPointAnchors,R={plate:.35,shoulder:.72,rim:.93};let t=0,c=0;
  for(const nm of Object.keys(A.colors))for(const z of["plate","shoulder","rim"]){const e=de2(P(A.surfaceBase,it([nm,1]),"champion",{trans:A.transmissionBase,zone:z,path:h.opticalPathAt(R[z])}).hex,A.colors[nm][z]);t+=e;c++}
- ok(t/c<7,"champion anchors mean dE2000 "+(t/c).toFixed(2))}
+ ok(t/c<4.5,"champion anchors mean dE2000 "+(t/c).toFixed(2));
+ const rimO=P(A.surfaceBase,it(["UV Blast Blaze Orange",1]),"champion",{trans:A.transmissionBase,zone:"rim",path:h.opticalPathAt(.93)}).hex;ok(de2(rimO,A.colors["UV Blast Blaze Orange"].rim)<6,"blaze orange rim hue/depth "+rimO);const g=parseInt(rimO.slice(3,5),16);ok(g<30,"blaze orange rim has almost no green "+rimO)}
 // 3 documented lessons
 const bl=P(star,it(["iDye Poly Blue",1],["ProChem Neon Key Lime",1])).hex;ok(hsl(bl)[0]>110&&hsl(bl)[0]<220&&hsl(bl)[1]>.2,"blue+lime reads green-cyan "+bl);
 const mud=P(star,it(["iDye Poly Blue",1],["ProChem Neon Hot Orange",1])).hex;ok(Ls(mud)<38,"blue+orange dark "+mud);
@@ -53,4 +54,23 @@ ok(bad===0,"bounded outputs "+bad);ok(mono===0,"monotonic strength "+mono);ok(cm
  ok(Ls(DE.uv365({baseHex:"#E7EFC9",family:"star",items:it(["Flo Red UV Blast",1])}))>25,"red dye glows visibly under UV365");
  for(const [k,e] of Object.entries(DE.CAT))if(e.phi>0&&!e.uvem&&!e.uvAbs)ok(false,"uv prior missing "+k);
  for(const d of h.dyes)if(!d[3]&&DE.CAT[d[1]]&&DE.CAT[d[1]].est===undefined)ok(false,"provenance missing "+d[1])}
+// 9 illuminants, UV scene, foil substrate, baths, plastics (2026-11 v11 update)
+{const L2=(n,il,b="#F4F2E8")=>{DE.setIllum(il);const x=Ls(P(b,it([n,1])).hex);DE.setIllum("D65");return x};
+ const fe=(il,n)=>{DE.setIllum(il);const its=it([n,1]),f=DE.fluor(its,DE.tauOf(its,1),{});DE.setIllum("D65");return f.reduce((x,y)=>x+y,0)};
+ ok(fe("A","ProChem Neon Lemon Zest")<fe("D65","ProChem Neon Lemon Zest"),"violet-blue excited dye glows less under incandescent "+fe("A","ProChem Neon Lemon Zest").toFixed(2)+" "+fe("D65","ProChem Neon Lemon Zest").toFixed(2));
+ ok(fe("LED","ProChem Neon Lemon Zest")<fe("D65","ProChem Neon Lemon Zest"),"and under warm LED");
+ ok(fe("A","UV Blast Green")<=fe("D65","UV Blast Green"),"green dye not brighter under incandescent");
+ DE.setIllum("A");const w=DE.predict({baseHex:star,family:"star",items:[]}).hex;DE.setIllum("D65");ok(de2(w,star)<2,"white balanced white under A "+w);
+ const u0=DE.uvScene({baseHex:star,items:[]}),ug=DE.uvScene({baseHex:star,items:it(["UV Blast Green",1])}),ub=DE.uvScene({baseHex:star,items:it(["iDye Poly Blue",1])});
+ const hv=hsl(u0)[0];ok(hv>240&&hv<290,"undyed disc violet under UV365 "+u0);ok(Ls(ug)>Ls(u0)+30,"fluorescent dye lit under UV365");ok(Ls(ub)<Ls(u0)+1,"non-fluorescent blue dye not lit under UV365");
+ // foil: dye over silver is a clear saturated tint (Beer-Lambert), over white Star it is milder in lightness drop
+ const fs_=DE.predict({baseHex:"#FCFAF5",family:"star",metal:true,items:it(["iDye Poly Blue",1])}).hex;ok(Cs(fs_)>20&&Ls(fs_)<45,"blue over silver foil "+fs_);
+ const gold=DE.predict({baseHex:"#FFE29B",family:"star",metal:true,items:it(["iDye Poly Blue",.05])}).hex,sil=DE.predict({baseHex:"#FCFAF5",family:"star",metal:true,items:it(["iDye Poly Blue",.05])}).hex;ok(hsl(gold)[0]<hsl(sil)[0]-5,"blue over gold shifts toward green vs silver "+gold+" "+sil);
+ // separate baths add loads, one bath competes
+ const one=DE.predict({baseHex:star,family:"star",items:[{name:"iDye Poly Blue",s:1},{name:"UV Blast Red",s:1}]}).hex,two=DE.predict({baseHex:star,family:"star",items:[{name:"iDye Poly Blue",s:1,b:0},{name:"UV Blast Red",s:1,b:1}]}).hex;ok(Ls(two)<=Ls(one)+.01,"separate baths no lighter than one competing bath");
+ ok(DE.plasticOf("dx").up<DE.plasticOf("star").up&&DE.PLASTICS.champion.fam==="champion","plastic table");
+ const ev=DE.predict({baseHex:"#2B2B2E",plastic:"dx",items:it(["iDye Poly Onyx",1])}).evidence;ok(ev.includes("dark base")&&ev.includes("low-uptake plastic"),"evidence flags "+ev);
+ // concentration response sublinear: K/S exponent between 0.35 and 1.0 over a 4x range
+ const ks=s_=>{const r=hexLab=>0;const l=P(star,it(["iDye Poly Crimson",s_])).hex;const y=lab(l)[0];const Y=Math.pow((y+16)/116,3);return (1-Y)*(1-Y)/(2*Math.max(Y,.005))};
+ const ex=Math.log(ks(1)/ks(.25))/Math.log(4);ok(ex>.35&&ex<1.1,"K/S concentration exponent "+ex.toFixed(2))}
 console.log(`tests: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);
