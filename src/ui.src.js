@@ -44,7 +44,7 @@ function colorAt(its,r,mc){
  const m=measured(its,r);if(m&&!mc)return{hex:m,measured:true};
  const sp={baseHex:S.base,transHex:transHex(),family:p.fam,scene:"outdoor",zone:zoneAt(r),path:pathAt(r,p),items:its};
  const o=DE.predict(sp,mc?{mc}:{});
- return{hex:m||o.hex,spread:o.spread,lab:o.lab,gamut:o.gamutExcess>.02,measured:!!m};
+ return{hex:m||o.hex,spread:o.spread,lab:o.lab,gamut:o.gamutExcess>.02,measured:!!m,est:its.some(i=>DE.CAT[i.name]&&DE.CAT[i.name].est)};
 }
 // ---------- layer masks ----------
 function maskW(L,x,y,r,ang){const p=L.p;
@@ -151,7 +151,7 @@ $("#undo").onclick=()=>{if(hi>0){hi--;restore(H[hi]);undoBtns()}};
 $("#redo").onclick=()=>{if(hi<H.length-1){hi++;restore(H[hi]);undoBtns()}};
 // ---------- readout ----------
 function lch(lab){return lab?{L:lab[0],C:Math.hypot(lab[1],lab[2]),h:(Math.atan2(lab[2],lab[1])*57.296+360)%360}:null}
-function acc(m){if(m.measured)return"Accuracy Exact";if(m.spread===undefined)return"";return"Accuracy "+(m.spread<3?"High":m.spread<6?"Medium":"Low")}
+function acc(m){if(m.measured)return"Accuracy Exact";if(m.spread===undefined)return"";return"Accuracy "+(m.spread<3?"High":m.spread<6?"Medium":"Low")+(m.est?" · Estimated dye":"")}
 function readout(){
  const a=Math.atan2(UI.pt.y,UI.pt.x),pr=Math.hypot(UI.pt.x,UI.pt.y);
  const main=colorAtPt(UI.pt.x,UI.pt.y,32),q=lch(main.lab);

@@ -36,17 +36,21 @@ const DE=(()=>{
   items.forEach((it,i)=>{
    const d=CAT[it.name];if(!d||!d.phi)return;
    const A=absorb(d,c[i]),qf=1/(1+Math.pow(Math.max(...A)*(opt&&opt.cscale||1)/PRM.tq,2)),share=tauTotal.map((t,j)=>t>1e-9?A[j]/t:0);
-   let abs=0;for(let j=0;j<N;j++)abs+=(1-Math.exp(-2*tauTotal[j]))*share[j]*SP.d65w[j];
+   const bk=opt&&opt.beta;
+   let abs=0;for(let j=0;j<N;j++)abs+=(1-Math.exp(-2*tauTotal[j]*(bk?bk[j]:1)))*share[j]*SP.d65w[j];
    const norm=d.em?(()=>{let s=0;for(let j=0;j<N;j++)s+=gau(lam[j],d.em[0],d.em[1]);return s})():1;
-   for(let j=0;j<N;j++)em[j]+=qf*d.phi*abs*gau(lam[j],d.em[0],d.em[1])/norm/SP.d65w[j];
+   let be=1;if(bk){let ws=0,wb=0;for(let j=0;j<N;j++){const g=gau(lam[j],d.em[0],d.em[1]);ws+=g;wb+=g*bk[j]}be=ws>0?wb/ws:1}
+   for(let j=0;j<N;j++)em[j]+=qf*d.phi*abs*be*gau(lam[j],d.em[0],d.em[1])/norm/SP.d65w[j];
   });
   return em;
  }
  const baseSpec=h=>SP.spec(h);
+ // fluorescence backing model: excitation path and emission outcoupling scale with (1+Rbase)/(1+Rref); Rref = white Star, so fitted Star films are unchanged
+ const REF_BASE="#F4F2E8";
  function opaque(baseHex,items,fam,opt){
   const P=PRM[fam]||PRM.star,tau=tauOf(items,opt?.mult);
   let R=kmLayer(baseSpec(baseHex),tau,P.Sx);
-  if(!opt?.noFluor){const f=fluor(items,tau,opt);R=R.map((v,i)=>v+f[i])}
+  if(!opt?.noFluor){const Rb=baseSpec(baseHex),Rr=baseSpec(REF_BASE);const beta=Rb.map((v,i)=>(1+v)/(1+Rr[i]));const f=fluor(items,tau,{...opt,beta});R=R.map((v,i)=>v+f[i])}
   return R;
  }
  function translucent(baseHex,transHex,items,fam,scene,zone,path,opt){
@@ -119,10 +123,10 @@ const DE=(()=>{
   const items=merge(spec.items),tau=tauOf(items,1),c=conc(items),rgb=[0,0,0];
   items.forEach((it,i)=>{const d=CAT[it.name];if(!d||!d.phi)return;
    const sh=1-Math.exp(-2*c[i]*(d.uvAbs??1)),em=new Array(N).fill(0);
-   for(let j=0;j<N;j++)em[j]=gau(lam[j],d.em[0],d.em[1]);
+   for(let j=0;j<N;j++)em[j]=gau(lam[j],(d.uvem||d.em)[0],(d.uvem||d.em)[1])+(d.uvem2?d.uvem2[2]*gau(lam[j],d.uvem2[0],d.uvem2[1]):0);
    // emission re-absorbed by dyes present
    for(let j=0;j<N;j++)em[j]*=Math.exp(-tau[j]*.55);
-   const l=SP.toLin(em.map(v=>v*d.phi*sh*2.4));for(let k=0;k<3;k++)rgb[k]+=l[k];});
+   const l=SP.toLin(em.map(v=>v*(d.uvphi??d.phi)*sh*2.4));for(let k=0;k<3;k++)rgb[k]+=l[k];});
   return SP.linHex(rgb.map(v=>1-Math.exp(-v*1.6)));
  }
  // charged glow: afterglow emission (SrAl2O4-like, 520 nm) filtered by dye absorbance on the way out

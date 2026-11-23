@@ -44,4 +44,13 @@ ok(bad===0,"bounded outputs "+bad);ok(mono===0,"monotonic strength "+mono);ok(cm
  const rc=DE.recipe(truth,star,"star",["UV Blast Blaze Orange","iDye Poly Crimson","iDye Poly Blue","UV Blast Green","ProChem Neon Hot Orange"],{top:3,maxDyes:2});
  ok(rc[0].dE<2.5,"recipe recovers a known mixture dE "+rc[0].dE.toFixed(2));
  const all=h.dyes.filter(d=>!d[3]).map(d=>d[1]);const big=DE.recipe("#2A8FD6",star,"star",[...new Set(all)],{top:3,maxDyes:2});ok(big[0].dE<12,"recipe for blue from full catalog dE "+big[0].dE.toFixed(1)+" via "+big[0].items.map(i=>i.name).join("+"))}
+// 8 fluorescence backing and UV365 priors (2026 model update)
+{const L=(b,n)=>Ls(P(b,it([n,1])).hex);
+ for(const n of["UV Blast Green","ProChem Neon Lemon Zest"])ok(L("#2B2B2E",n)/L(star,n)<.75,"fluorescent dye dimmer on dark base "+n);
+ ok(de2(P(star,it(["iDye Poly Blue",1])).hex,h.opaqueTargets["iDye Poly Blue"])<8,"white-base film unchanged by backing model");
+ const hu=hex=>hsl(hex)[0];
+ ok(hu(DE.uv365({baseHex:"#E7EFC9",family:"star",items:it(["Hot Pink UV Blast",1])}))>290||hu(DE.uv365({baseHex:"#E7EFC9",family:"star",items:it(["Hot Pink UV Blast",1])}))<20,"hot pink glows pink-red under UV365");
+ ok(Ls(DE.uv365({baseHex:"#E7EFC9",family:"star",items:it(["Flo Red UV Blast",1])}))>25,"red dye glows visibly under UV365");
+ for(const [k,e] of Object.entries(DE.CAT))if(e.phi>0&&!e.uvem&&!e.uvAbs)ok(false,"uv prior missing "+k);
+ for(const d of h.dyes)if(!d[3]&&DE.CAT[d[1]]&&DE.CAT[d[1]].est===undefined)ok(false,"provenance missing "+d[1])}
 console.log(`tests: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);
