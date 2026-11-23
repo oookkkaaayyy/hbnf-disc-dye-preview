@@ -102,9 +102,9 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .dc i{display:block;height:44px;border-radius:9px;border:1px solid #0007}
 .dc span{font-size:13px;white-space:normal;line-height:1.2;font-weight:600}
 @media(max-width:1000px),(orientation:portrait){
- .app{grid-template-columns:1fr;grid-template-rows:minmax(0,52fr) minmax(0,48fr)}
+ .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,52fr) minmax(0,48fr)}
  .panel{border-left:0;border-top:1px solid var(--ln)}
- .zs div{width:60px}
+ .zs div{width:56px}.zs{gap:5px}
  .rd{padding:8px 10px}.rd .big{width:48px;height:48px}
  .gr{max-height:none}
 }
@@ -448,11 +448,16 @@ const TYPES={
  dip:{label:"Dip",p:{r0:.62,f:.5},g:'<circle cx="16" cy="16" r="12"/><path d="M5 22a12 12 0 0 0 22 0" stroke-width="5" opacity=".7"/>'},
  ring:{label:"Ring",p:{r0:.45,r1:.72,f:.3},g:'<circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="6"/>'},
  wedge:{label:"Wedge",p:{a:-1.2,w:1.5,f:.3},g:'<circle cx="16" cy="16" r="13"/><path d="M16 16 L27 9 M16 16 L27 23"/>'},
- spot:{label:"Spot",p:{x:.32,y:-.25,rad:.28,f:.4},g:'<circle cx="16" cy="16" r="13"/><circle cx="21" cy="12" r="4.5"/>'}};
+ spot:{label:"Spot",p:{x:.32,y:-.25,rad:.28,f:.4},g:'<circle cx="16" cy="16" r="13"/><circle cx="21" cy="12" r="4.5"/>'},
+ swirl:{label:"Swirl",p:{n:3,k:1.4,w:.5,f:.35},g:'<circle cx="16" cy="16" r="13"/><path d="M16 16c3-1 5 1 4 4s-6 4-9 0-2-9 4-11"/>'},
+ rays:{label:"Bands",p:{n:8,w:.45,f:.3},g:'<circle cx="16" cy="16" r="13"/><path d="M16 16L16 3M16 16L27 22M16 16L5 22"/>'},
+ splat:{label:"Splatter",p:{cov:.4,sc:7,f:.25},g:'<circle cx="16" cy="16" r="13"/><circle cx="11" cy="12" r="2"/><circle cx="20" cy="10" r="1.5"/><circle cx="21" cy="20" r="3"/><circle cx="12" cy="21" r="1.5"/>'},
+ ice:{label:"Ice",p:{cov:.55,sc:15,f:.5},g:'<circle cx="16" cy="16" r="13"/><path d="M9 12l3 2M20 9l1 3M22 19l-3 1M11 22l2-3M16 16l1 1"/>'}};
+const MOLDS={putter:{n:"Putter",rings:[.5,.7],rimS:.88,rimH:1.0,dome:.7},mid:{n:"Mid",rings:[.46,.64,.8],rimS:.9,rimH:.8,dome:.55},fair:{n:"Fairway",rings:[.52,.72],rimS:.91,rimH:.7,dome:.45},drv:{n:"Driver",rings:[.6,.78],rimS:.92,rimH:.55,dome:.35}};
 const uid=()=>Math.random().toString(36).slice(2,8);
 const poolOf=g=>{let L=DYELIST.filter(d=>!d.c);if(g==="Inventory")L=L.filter(d=>d.i);else if(g==="ProChem")L=L.filter(d=>d.g==="ProChem");else if(g==="UV Blast")L=L.filter(d=>/UV Blast/.test(d.g)&&!d.i||/UV Blast/.test(d.n));return L};
 const GROUPS=["Inventory","All","ProChem","UV Blast"];
-function defState(){const a=uid(),b=uid();return{plastic:"star",base:"#F4F2E8",trans:"",pool:"Inventory",tab:"layers",light:"sun",mx:"mix",tg:"#2A8FD6",nd:2,sel:b,
+function defState(){const a=uid(),b=uid();return{plastic:"star",mold:"mid",base:"#F4F2E8",trans:"",pool:"Inventory",tab:"layers",light:"sun",mx:"mix",tg:"#2A8FD6",nd:2,sel:b,
  layers:[{id:a,type:"full",name:"Base",vis:true,dyes:[{n:"UV Blast Green",s:1}],p:{}},{id:b,type:"dip",name:"Dip",vis:true,dyes:[{n:"UV Blast Blaze Orange",s:1}],p:Object.assign({},TYPES.dip.p)}]}}
 let S=defState();
 try{const t=JSON.parse(localStorage.getItem("dds11")||"null");if(t&&t.layers&&t.layers.length)S=Object.assign(S,t)}catch(e){}
@@ -476,13 +481,23 @@ function colorAt(its,r,mc){
  return{hex:m||o.hex,spread:o.spread,evidence:o.evidence,lab:o.lab,gamut:o.gamutExcess>.02,measured:!!m,est:its.some(i=>DE.CAT[i.name]&&DE.CAT[i.name].est)};
 }
 // ---------- layer masks ----------
+const hh=(x,y)=>{let h=(x*374761393+y*668265263)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967296};
+const vn=(x,y)=>{const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,a=fx*fx*(3-2*fx),b=fy*fy*(3-2*fy);
+ return(hh(ix,iy)*(1-a)+hh(ix+1,iy)*a)*(1-b)+(hh(ix,iy+1)*(1-a)+hh(ix+1,iy+1)*a)*b};
+const fbm=(x,y)=>(vn(x,y)*.55+vn(x*2.1+7,y*2.1+3)*.3+vn(x*4.3+1,y*4.3+9)*.15);
+const sdOf=L=>{let h=0;for(const c of L.id)h=(h*31+c.charCodeAt(0))%97;return h};
 function maskW(L,x,y,r,ang){const p=L.p;
+ if(L.type!=="full"){const sd=L._sd||(L._sd=sdOf(L)),nz=fbm(x*3.2+sd,y*3.2+sd*.7)-.5,k=Math.min(1,p.f)*(L.type==="dip"?.06:L.type==="ring"?.06:.1);
+  r+=nz*k*2;ang+=nz*p.f*.7;x+=nz*k;y+=nz*k}
  switch(L.type){
  case"full":return 1;
  case"dip":return edge(p.r0,r,Math.max(.01,p.f*.5));
  case"ring":{const s=Math.max(.01,p.f*.5);return edge(p.r0,r,s)*(1-edge(p.r1,r,s))}
  case"wedge":return 1-edge(p.w/2,Math.abs(wrap(ang-p.a)),Math.max(.01,p.f*.8));
- case"spot":return 1-edge(p.rad,Math.hypot(x-p.x,y-p.y),Math.max(.01,p.f*.6*p.rad+.01))}
+ case"spot":return 1-edge(p.rad,Math.hypot(x-p.x,y-p.y),Math.max(.01,p.f*.6*p.rad+.01));
+ case"swirl":{const t=ang*p.n/(2*Math.PI)+p.k*r*p.n*.6,fr=t-Math.floor(t);return 1-edge(p.w/2,Math.abs(fr-.5),Math.max(.02,p.f*.5))}
+ case"rays":{const t=ang*p.n/(2*Math.PI),fr=t-Math.floor(t);return(1-edge(p.w/2,Math.abs(fr-.5),Math.max(.02,p.f*.5)))*ss(.1,.3,r)}
+ case"splat":case"ice":{const sd=L._sd||(L._sd=sdOf(L)),f=fbm(x*p.sc+sd*3,y*p.sc+sd),g=L.type==="ice"?vn(x*p.sc*2.7+sd,y*p.sc*2.7):.5;return edge(1-p.cov,L.type==="ice"?f*.7+g*.3:f,Math.max(.02,p.f*.25))}}
  return 0}
 const upOf=()=>plastic().up;
 function itemsFor(ws,layers){const up=upOf(),out=[];
@@ -493,22 +508,40 @@ function colorAtPt(x,y,mc){const r=Math.hypot(x,y);return colorAt(itemsFor(weigh
 function layerAt(x,y){const ws=weightsAt(x,y);for(let i=S.layers.length-1;i>0;i--)if(ws[i]>.5)return S.layers[i];return S.layers[0]}
 // ---------- rendering ----------
 const cv=$("#cv"),ov=$("#ov"),sq=$(".sq"),vw=$(".vw");let B=800;const oc=document.createElement("canvas");
-const NB=96;
+const NB=160,LQ=20;
+const L2S=new Float32Array(256),S2L=new Uint8Array(4096);
+for(let i=0;i<256;i++){const u=i/255;L2S[i]=u<=.04045?u/12.92:Math.pow((u+.055)/1.055,2.4)}
+for(let i=0;i<4096;i++){const l=i/4095;S2L[i]=Math.round(255*(l<=.0031308?12.92*l:1.055*Math.pow(l,1/2.4)-.055))}
+// height profile of a mold: dome, flight rings, rim bead, edge roll-off; returns slope table dh/dr
+function profile(m){const T=new Float32Array(1025),h=r=>{let v=m.dome*.1*(1-r*r);for(const c of m.rings)v+=.011*Math.exp(-Math.pow((r-c)/.02,2));
+  v+=m.rimH*.07*ss(m.rimS,.972,r)-m.rimH*.2*ss(.975,1.0,r)+.012*ss(.12,.2,1-r>0?r:0)*0;v-=.1*(1-ss(.12,.2,r));return v};
+ for(let i=0;i<=1024;i++){const r=i/1024;T[i]=(h(Math.min(1.03,r+.003))-h(Math.max(0,r-.003)))/.006}return T}
+const PROF={};
 function renderDisc(W){
- const layers=S.layers,n=layers.length,hasW=layers.some(l=>l.type==="wedge"&&l.vis&&l.dyes.length);
- const act=layers.map(l=>l.vis&&l.dyes.length>0);
- const cache=new Map();
- const img=new ImageData(W,W),d=img.data,c=W/2,R=W*.46,ws=new Array(n).fill(0),qs=new Array(n).fill(0);
+ const layers=S.layers,n=layers.length,pat=layers.some(l=>l.vis&&l.dyes.length&&l.type!=="full"&&l.type!=="dip"&&l.type!=="ring");
+ const act=layers.map(l=>l.vis&&l.dyes.length>0),mold=MOLDS[S.mold]||MOLDS.mid,pr=PROF[S.mold]||(PROF[S.mold]=profile(mold));
+ const cham=plastic().fam==="champion",glow=S.light==="glow"||S.light==="uv",nb=pat?72:NB,lq=pat?14:LQ;
+ const cache=new Map(),img=new ImageData(W,W),d=img.data,c=W/2,R=W*.46,ws=new Array(n).fill(0),qs=new Array(n).fill(0);
+ const Lx=-.42,Ly=-.52,Lz=.74,Hl=Math.hypot(Lx,Ly,Lz+1),Hx=Lx/Hl,Hy=Ly/Hl,Hz=(Lz+1)/Hl,shin=cham?90:38,sa=cham?.32:.14;
+ const base0=(Lz)*1;
  for(let y=0;y<W;y++)for(let x=0;x<W;x++){
   const u=(x+.5-c)/R,v=(y+.5-c)/R,r=Math.hypot(u,v);if(r>1.02||r<.12)continue;
-  const ang=hasW?Math.atan2(v,u):0;let key=Math.min(NB-1,Math.round(r*(NB-1)));
-  for(let i=0;i<n;i++){const w=act[i]?maskW(layers[i],u,v,r,ang):0;const q=Math.round(w*12);qs[i]=q;key=key*13+q}
+  const ang=pat?Math.atan2(v,u):0;const rb=Math.min(nb-1,Math.round(r*(nb-1)));let key=rb;
+  const dth=hh(x,y)-.5;
+  for(let i=0;i<n;i++){const w=act[i]?maskW(layers[i],u,v,r,ang):0;const q=Math.round(Math.min(1.3,w)*lq+dth*.6);qs[i]=q<0?0:q;key=key*(lq*2)+qs[i]}
   let rgb=cache.get(key);
-  if(!rgb){for(let i=0;i<n;i++)ws[i]=qs[i]/12;const rr=Math.min(NB-1,Math.round(r*(NB-1)))/(NB-1);rgb=hexRgb(colorAt(itemsFor(ws,layers),rr).hex);cache.set(key,rgb)}
-  const lip=ss(.88,.99,r),hole=1-ss(.12,.2,r),lit=1+.05*(-(u+v)*.7);
-  const sh=lit*(1-.16*lip)*(1-.22*hole);
-  const a=clamp((1-r)*R/1.1,0,1)*clamp((r-.14)*R/1.1,0,1);
-  const k=(y*W+x)*4;d[k]=rgb[0]*sh;d[k+1]=rgb[1]*sh;d[k+2]=rgb[2]*sh;d[k+3]=a*255}
+  if(!rgb){for(let i=0;i<n;i++)ws[i]=qs[i]/lq;const rr=rb/(nb-1);rgb=hexRgb(colorAt(itemsFor(ws,layers),rr).hex).map(t=>L2S[t]);cache.set(key,rgb)}
+  // lighting in linear light: Lambert slope term + Blinn specular (Fresnel-weighted) + grain
+  const sl=pr[Math.min(1024,Math.round(r*1024))],ur=u/(r||1),vr=v/(r||1);
+  let gx=-sl*ur*2.4,gy=-sl*vr*2.4,nn=Math.hypot(gx,gy,1);gx/=nn;gy/=nn;const gz=1/nn;
+  const gr=(hh(x>>0,y>>0)-.5)*(cham?.01:.03);
+  const dif=Math.max(0,gx*Lx+gy*Ly+gz*Lz)/Lz,sp=Math.pow(Math.max(0,gx*Hx+gy*Hy+gz*Hz),shin)*sa;
+  const hole=1-ss(.12,.19,r),lip=ss(.955,.995,r);
+  let sh=(.9+.1*dif)*(1-.22*hole)*(1-.1*lip)+gr;
+  if(cham){const th=ss(.5,.95,r);sh+=.04*th}   // thin rim of a translucent disc passes more light
+  const ex=(glow?0:sp)+.012;
+  const a=clamp((1-r)*R/1.1,0,1)*clamp((r-.13)*R/1.1,0,1),k=(y*W+x)*4;
+  d[k]=S2L[Math.min(4095,Math.max(0,(rgb[0]*sh+ex)*4095|0))];d[k+1]=S2L[Math.min(4095,Math.max(0,(rgb[1]*sh+ex)*4095|0))];d[k+2]=S2L[Math.min(4095,Math.max(0,(rgb[2]*sh+ex)*4095|0))];d[k+3]=a*255}
  return img}
 let fastT=null;
 function paint(fast){
@@ -572,7 +605,7 @@ ov.addEventListener("pointerup",e=>{
 ov.addEventListener("pointercancel",()=>{if(down){clearTimeout(down.lp);down=null}UI.drag=null});
 // ---------- history ----------
 let H=[],hi=-1;
-const snap=()=>JSON.stringify({light:S.light,plastic:S.plastic,base:S.base,trans:S.trans,layers:S.layers,sel:S.sel});
+const snap=()=>JSON.stringify({mold:S.mold,light:S.light,plastic:S.plastic,base:S.base,trans:S.trans,layers:S.layers,sel:S.sel});
 function commit(){save();const s=snap();if(H[hi]===s)return;H=H.slice(0,hi+1);H.push(s);if(H.length>80)H.shift();hi=H.length-1;undoBtns()}
 function restore(s){Object.assign(S,JSON.parse(s));if(!S.layers.some(l=>l.id===S.sel))S.sel=S.layers[S.layers.length-1].id;save();all()}
 function undoBtns(){$("#undo").classList.toggle("dis",hi<=0);$("#redo").classList.toggle("dis",hi>=H.length-1)}
@@ -607,6 +640,10 @@ $("#px").onclick=closePick;$("#sheet").addEventListener("click",e=>{if(e.target.
 // ---------- panel ----------
 const EYE='<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const SHAPES={
+ swirl:[["Arms","n",1,8,L=>L.p.n,(L,v)=>L.p.n=v],["Twist","k",-30,30,L=>Math.round(L.p.k*10),(L,v)=>L.p.k=v/10],["Width","w",10,90,L=>Math.round(L.p.w*100),(L,v)=>L.p.w=v/100]],
+ rays:[["Bands","n",2,24,L=>L.p.n,(L,v)=>L.p.n=v],["Width","w",10,90,L=>Math.round(L.p.w*100),(L,v)=>L.p.w=v/100]],
+ splat:[["Cover","cov",5,90,L=>Math.round(L.p.cov*100),(L,v)=>L.p.cov=v/100],["Scale","sc",2,30,L=>Math.round(L.p.sc),(L,v)=>L.p.sc=v]],
+ ice:[["Cover","cov",5,95,L=>Math.round(L.p.cov*100),(L,v)=>L.p.cov=v/100],["Scale","sc",4,40,L=>Math.round(L.p.sc),(L,v)=>L.p.sc=v]],
  dip:[["Reach","reach",2,80,L=>Math.round((1-L.p.r0)*100),(L,v)=>L.p.r0=1-v/100]],
  ring:[["Inner","r0",5,94,L=>Math.round(L.p.r0*100),(L,v)=>L.p.r0=Math.min(v/100,L.p.r1-.04)],["Outer","r1",10,99,L=>Math.round(L.p.r1*100),(L,v)=>L.p.r1=Math.max(v/100,L.p.r0+.04)]],
  wedge:[["Angle","a",-180,180,L=>Math.round(L.p.a*57.296),(L,v)=>L.p.a=v/57.296],["Width","w",10,340,L=>Math.round(L.p.w*57.296),(L,v)=>L.p.w=v/57.296]],
@@ -619,7 +656,7 @@ function layerCard(L){const sel=L.id===S.sel;
   L.dyes.forEach((d,i)=>{h+=`<div class="dr"><button class="dsw" data-act="dyepick" data-i="${i}"><i style="background:${dyeHex(d.n)}"></i></button><button class="dn" data-act="dyepick" data-i="${i}">${esc(d.n)}</button><span class="pc" data-for="${L.id}s${i}">${Math.round(d.s*100)}%</span><button class="ic" data-act="dyedel" data-i="${i}">×</button></div>`+
    `<input type="range" min="5" max="150" value="${Math.round(d.s*100)}" data-id="${L.id}" data-k="s" data-i="${i}" style="--v:${(Math.round(d.s*100)-5)/145*100}%">`});
   h+=`<div class="row" style="margin-top:10px"><button class="g" data-act="dyeadd">+ Dye</button></div>`;
-  if(L.type!=="full"){h+=`<div class="lbl">Shape</div>`+SHAPES[L.type].map(([nm,k,lo,hi,get],i)=>slider(L.id,"p"+k,i,lo,hi,get(L),nm,k==="a"||k==="w"?"°":"%")).join("")+slider(L.id,"pf",9,0,100,Math.round(L.p.f*100),"Softness","%")+
+  if(L.type!=="full"){h+=`<div class="lbl">Shape</div>`+SHAPES[L.type].map(([nm,k,lo,hi,get],i)=>slider(L.id,"p"+k,i,lo,hi,get(L),nm,k==="a"||(k==="w"&&L.type==="wedge")?"°":(k==="n"||k==="sc")?"":"%")).join("")+slider(L.id,"pf",9,0,100,Math.round(L.p.f*100),"Softness","%")+
    `<div class="foot"><button data-act="reshape" class="${UI.edit?"on":""}">Reshape</button><button data-act="dup">Duplicate</button><button data-act="del" class="dg">Delete</button></div>`}
   h+=`</div>`}
  return h+`</div>`}
@@ -629,7 +666,7 @@ function tabLayers(){
  for(let i=S.layers.length-1;i>=0;i--)h+=layerCard(S.layers[i]);return h}
 const colorField=(id,val)=>`<div class="cl"><input type="color" id="${id}C" value="${val}"><input type="text" id="${id}H" value="${val}" maxlength="7" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>`;
 function tabDisc(){
- let h=`<div class="lbl">Plastic</div><div class="pl">`+PL.map(p=>`<button data-act="plastic" data-id="${p.id}" class="${p.id===S.plastic?"on":""}">${p.name}</button>`).join("")+`</div>`;
+ let h=`<div class="lbl">Mold</div><div class="seg">`+Object.entries(MOLDS).map(([k,m])=>`<button data-act="mold" data-id="${k}" class="${k===(S.mold||"mid")?"on":""}">${m.n}</button>`).join("")+`</div><div class="lbl">Plastic</div><div class="pl">`+PL.map(p=>`<button data-act="plastic" data-id="${p.id}" class="${p.id===S.plastic?"on":""}">${p.name}</button>`).join("")+`</div>`;
  h+=`<div class="lbl">Base</div><div class="bs">`+BASES.map(b=>`<button data-act="base" data-c="${b}" class="${b===S.base.toUpperCase()?"on":""}" style="background:${b}"></button>`).join("")+`</div>`+`<div class="lbl">Foil</div><div class="bs">`+FOIL.map(b=>`<button data-act="base" data-c="${b}" class="${b===S.base.toUpperCase()?"on":""}" style="background:${b}"></button>`).join("")+`</div>`+colorField("b",S.base);
  h+=`<div class="lbl">Light</div><div class="pl">`+LIGHTS.map(l=>`<button data-act="light" data-id="${l[0]}" class="${l[0]===(S.light||"sun")?"on":""}">${l[1]}</button>`).join("")+`</div>`;
  if(plastic().fam==="champion")h+=`<div class="lbl">Tint</div>`+colorField("t",transHex());
@@ -652,7 +689,7 @@ function panel(){const b=$("#body"),y=b.scrollTop;
  if(S.tab==="explore")fillGrid();b.scrollTop=y}
 function all(){paint(false);drawOv();readout();panel();undoBtns()}
 function selectLayer(id,fl){S.sel=id;if(S.tab!=="layers")S.tab="layers";save();readout();panel();if(fl)flash(1100);else drawOv()}
-function syncShape(){const L=selL(),sp=SHAPES[L.type]||[];sp.forEach(([nm,k,lo,hi,get],i)=>{const v=get(L),inp=document.querySelector(`[data-id="${L.id}"][data-k="p${k}"]`);if(inp){inp.value=v;inp.style.setProperty("--v",(v-lo)/(hi-lo)*100+"%")}const o=document.querySelector(`[data-for="${L.id}p${k}${i}"]`);if(o)o.textContent=v+(k==="a"||k==="w"?"°":"%")})}
+function syncShape(){const L=selL(),sp=SHAPES[L.type]||[];sp.forEach(([nm,k,lo,hi,get],i)=>{const v=get(L),inp=document.querySelector(`[data-id="${L.id}"][data-k="p${k}"]`);if(inp){inp.value=v;inp.style.setProperty("--v",(v-lo)/(hi-lo)*100+"%")}const o=document.querySelector(`[data-for="${L.id}p${k}${i}"]`);if(o)o.textContent=v+(k==="a"||(k==="w"&&L.type==="wedge")?"°":(k==="n"||k==="sc")?"":"%")})}
 // panel events
 const body=$("#body");
 body.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t)return;const a=t.dataset.act,L=selL();
@@ -669,6 +706,7 @@ body.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t)r
  else if(a==="del"){S.layers=S.layers.filter(l=>l.id!==L.id);S.sel=S.layers[S.layers.length-1].id;setEdit(false);commit();all()}
  else if(a==="plastic"){const prev=plastic();S.plastic=t.dataset.id;const p=plastic();if(S.base.toUpperCase()===prev.base.toUpperCase())S.base=p.base;S.trans="";commit();all()}
  else if(a==="base"){S.base=t.dataset.c;commit();all()}
+ else if(a==="mold"){S.mold=t.dataset.id;commit();all()}
  else if(a==="light"){S.light=t.dataset.id;commit();all()}
  else if(a==="pool"){S.pool=t.dataset.g;save();panel()}
  else if(a==="mx"){S.mx=t.dataset.m;panel()}

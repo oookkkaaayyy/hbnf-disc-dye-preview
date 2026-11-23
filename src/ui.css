@@ -92,9 +92,9 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .dc i{display:block;height:44px;border-radius:9px;border:1px solid #0007}
 .dc span{font-size:13px;white-space:normal;line-height:1.2;font-weight:600}
 @media(max-width:1000px),(orientation:portrait){
- .app{grid-template-columns:1fr;grid-template-rows:minmax(0,52fr) minmax(0,48fr)}
+ .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,52fr) minmax(0,48fr)}
  .panel{border-left:0;border-top:1px solid var(--ln)}
- .zs div{width:60px}
+ .zs div{width:56px}.zs{gap:5px}
  .rd{padding:8px 10px}.rd .big{width:48px;height:48px}
  .gr{max-height:none}
 }
