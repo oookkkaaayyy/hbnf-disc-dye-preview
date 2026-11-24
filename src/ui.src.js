@@ -15,8 +15,8 @@ const PL=[
  {id:"pro",name:"Pro",fam:"star",up:.66,base:"#F1EFE5"},
  {id:"dx",name:"DX",fam:"star",up:.42,base:"#F2F0E5"},
  {id:"champion",name:"Champion",fam:"champion",up:1,base:"#DCE8E1",tr:.78}];
-const LIGHTS=[["sun","Sun"],["led","Indoor"],["tungsten","Tungsten"],["uv","UV"],["glow","Glow"]];
-const ILLUM={sun:"D65",led:"LED",tungsten:"A",uv:"D65",glow:"D65"};
+const LIGHTS=[["sun","Sun"],["led","Indoor"],["tungsten","Tungsten"],["uv","UV"],["glow","Glow"],["back","Backlit"]];
+const ILLUM={back:"D65",sun:"D65",led:"LED",tungsten:"A",uv:"D65",glow:"D65"};
 const FOIL=["#FCFAF5","#FFE29B","#F5F6F6","#FAD0C0"];
 const isFoil=h=>FOIL.indexOf(String(h).toUpperCase())>=0;
 const BASES=["#F4F2E8","#F7E331","#F27A26","#E84C55","#59A9DE","#57A768","#8D62B6","#DCE8E1","#2B2B2E"];
@@ -31,7 +31,7 @@ const TYPES={
  splat:{label:"Splatter",p:{cov:.4,sc:7,f:.25},g:'<circle cx="16" cy="16" r="13"/><circle cx="11" cy="12" r="2"/><circle cx="20" cy="10" r="1.5"/><circle cx="21" cy="20" r="3"/><circle cx="12" cy="21" r="1.5"/>'},
  stencil:{label:"Stencil",p:{s:0,x:0,y:0,rad:.5,f:.1},g:'<circle cx="16" cy="16" r="13"/><path d="M16 7l2.5 6 6 .5-4.6 4 1.6 6.2L16 20.5 10.5 23.7l1.6-6.2-4.6-4 6-.5z"/>'},
  stamp:{label:"Foil",p:{s:0,x:0,y:0,rad:.3,f:.08,fi:0},g:'<circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="6" fill="currentColor" opacity=".5"/>'},
- ice:{label:"Ice",p:{cov:.5,sc:9,f:.6},g:'<circle cx="16" cy="16" r="13"/><path d="M9 12l3 2M20 9l1 3M22 19l-3 1M11 22l2-3M16 16l1 1"/>'}};
+ ice:{label:"Ice",p:{cov:.5,sc:9,f:.6,bl:.35},g:'<circle cx="16" cy="16" r="13"/><path d="M9 12l3 2M20 9l1 3M22 19l-3 1M11 22l2-3M16 16l1 1"/>'}};
 const MOLDS={putter:{n:"Putter",rings:[],rimS:.88,rimH:1.0,dome:.7},mid:{n:"Mid",rings:[],rimS:.9,rimH:.8,dome:.55},fair:{n:"Fairway",rings:[],rimS:.91,rimH:.7,dome:.45},drv:{n:"Driver",rings:[],rimS:.92,rimH:.55,dome:.35}};
 const uid=()=>Math.random().toString(36).slice(2,8);
 const poolOf=g=>{let L=DYELIST.filter(d=>!d.c);if(g==="Inventory")L=L.filter(d=>d.i);else if(g==="ProChem")L=L.filter(d=>d.g==="ProChem");else if(g==="UV Blast")L=L.filter(d=>/UV Blast/.test(d.g)&&!d.i||/UV Blast/.test(d.n));return L};
@@ -50,10 +50,10 @@ const zoneAt=r=>r<.58?"plate":r<.84?"shoulder":"rim";
 function measured(its,r){const p=plastic();if(p.fam!=="champion"||its.length!==1)return null;const a=MEAS.c[its[0].name];if(!a)return null;
  if(Math.abs(its[0].s/p.up-1)>.1)return null;
  const m=hexRgb(MEAS.base),d=hexRgb(S.base).reduce((s,v,i)=>s+(v-m[i])**2,0);if(Math.sqrt(d)>48)return null;return a[zoneAt(r)]}
-function colorAt(its,r,mc){
+function colorAt(its,r,mc,scn){
  const p=plastic();
  const lt=S.light||"sun",m=lt==="sun"?measured(its,r):null;if(m&&!mc)return{hex:m,measured:true};
- const sp={baseHex:S.base,transHex:transHex(),family:p.fam,scene:"outdoor",zone:zoneAt(r),path:pathAt(r,p),items:its,metal:isFoil(S.base)};
+ const sp={baseHex:S.base,transHex:transHex(),family:p.fam,scene:scn||(lt==="back"&&p.fam==="champion"?"backlit":"outdoor"),zone:zoneAt(r),path:pathAt(r,p),items:its,metal:isFoil(S.base)};
  if(lt==="uv"||lt==="glow"){DE.setIllum("D65");const hx=lt==="uv"?DE.uvScene(sp):DE.glow(sp).hex;return{hex:hx,spread:9,lab:DE.hexLab(hx),gamut:false,measured:false,est:true}}
  DE.setIllum(ILLUM[lt]||"D65");
  const o=DE.predict(sp,mc?{mc}:{});
@@ -87,11 +87,19 @@ function maskW(L,x,y,r,ang){const p=L.p;
  case"ice":{const sd=L._sd||(L._sd=sdOf(L)),a=ang*p.sc*.55,rr=r*p.sc*1.1,f=fbm(a+sd,rr),g=vn(a*3+5,rr*3+sd),ft=(f*.6+g*.4)*(.8+.35*r);return edge(1-p.cov,ft,Math.max(.03,p.f*.35))}}
  return 0}
 const upOf=()=>plastic().up;
-function itemsFor(ws,layers){const up=upOf(),out=[];
- for(let i=0;i<layers.length;i++){const w=ws[i];if(!(w>.02))continue;for(const d of layers[i].dyes)out.push({name:d.n,b:i,s:Math.max(0,d.s*up*w)})}
+// multi-colour ice: jittered-cell (Voronoi) assignment of dyes to melt cells; the F2-F1 gap sets how far neighbouring cells bleed into each other
+function dyeW(L,x,y){const k=L.dyes.length;if(L.type!=="ice"||k<2)return null;
+ const sd=L._sd||(L._sd=sdOf(L)),sc=Math.max(1.5,L.p.sc*.5),nz=fbm(x*3.1+sd,y*3.1)-.5,nz2=fbm(x*3.1+9,y*3.1+sd)-.5,X=(x+nz*.3)*sc,Y=(y+nz2*.3)*sc,cx=Math.floor(X),cy=Math.floor(Y);
+ let d1=9,d2=9,i1=0,i2=0;
+ for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const ix=cx+a,iy=cy+b,px=ix+hh(ix+sd*13,iy)*.8+.1,py=iy+hh(ix,iy+sd*7+5)*.8+.1,d=Math.hypot(px-X,py-Y),id=Math.floor(hh(ix*3+sd,iy*5+1)*k);
+  if(d<d1){d2=d1;i2=i1;d1=d;i1=id}else if(d<d2){d2=d;i2=id}}
+ const t=ss(0,Math.max(.004,(L.p.bl??.35)*1.3),d2-d1),w=new Array(k).fill(0);w[i1]+=.5+.5*t;w[i2]+=.5-.5*t;return w}
+function itemsFor(ws,layers,dws){const up=upOf(),out=[];
+ for(let i=0;i<layers.length;i++){const w=ws[i];if(!(w>.02))continue;const dw=dws&&dws[i];layers[i].dyes.forEach((d,j)=>{const m=dw?dw[j]:1;if(m>.02)out.push({name:d.n,b:i,s:Math.max(0,d.s*up*w*m)})})}
  return out}
 function weightsAt(x,y){const r=Math.hypot(x,y),ang=Math.atan2(y,x);return S.layers.map(L=>L.vis&&L.dyes.length?maskW(L,x,y,r,ang):0)}
-function colorAtPt(x,y,mc){const r=Math.hypot(x,y);return colorAt(itemsFor(weightsAt(x,y),S.layers),r,mc)}
+function dwAt(x,y,ws){return S.layers.map((L,i)=>ws[i]>.02?dyeW(L,x,y):null)}
+function colorAtPt(x,y,mc){const r=Math.hypot(x,y),ws=weightsAt(x,y);return colorAt(itemsFor(ws,S.layers,dwAt(x,y,ws)),r,mc)}
 function layerAt(x,y){const ws=weightsAt(x,y);for(let i=S.layers.length-1;i>0;i--)if(ws[i]>.5)return S.layers[i];return S.layers[0]}
 // ---------- rendering ----------
 const cv=$("#cv"),ov=$("#ov"),sq=$(".sq"),vw=$(".vw");let B=800;const oc=document.createElement("canvas");
@@ -108,31 +116,33 @@ function renderDisc(W){
  const layers=S.layers,n=layers.length,pat=layers.some(l=>l.vis&&l.dyes.length&&l.type!=="full"&&l.type!=="dip"&&l.type!=="ring");
  const act=layers.map(l=>l.vis&&l.dyes.length>0&&l.type!=="stamp"),stamps=layers.filter(l=>l.vis&&l.type==="stamp"),mold=MOLDS[S.mold]||MOLDS.mid,pr=PROF[S.mold]||(PROF[S.mold]=profile(mold));
  const cham=plastic().fam==="champion",glow=S.light==="glow"||S.light==="uv",nb=pat?72:NB,lq=pat?14:LQ;
- const cache=new Map(),img=new ImageData(W,W),d=img.data,c=W/2,R=W*.46,ws=new Array(n).fill(0),qs=new Array(n).fill(0);
+ const cache=new Map(),img=new ImageData(W,W),d=img.data,c=W/2,R=W*.46,ws=new Array(n).fill(0),qs=new Array(n).fill(0),multi=layers.map(l=>l.vis&&l.type==="ice"&&l.dyes.length>1),back=S.light==="back"&&cham,dqs=new Array(n).fill(null),dws=new Array(n).fill(null);
  const Lx=-.42,Ly=-.52,Lz=.74,Hl=Math.hypot(Lx,Ly,Lz+1),Hx=Lx/Hl,Hy=Ly/Hl,Hz=(Lz+1)/Hl,shin=cham?110:55,sa=cham?.2:.07;
  const base0=(Lz)*1;
  for(let y=0;y<W;y++)for(let x=0;x<W;x++){
   const u=(x+.5-c)/R,v=(y+.5-c)/R,r=Math.hypot(u,v);if(r>1.02||r<.12)continue;
-  const ang=pat?Math.atan2(v,u):0;const rb=Math.min(nb-1,Math.round(r*(nb-1)));let key=rb;
+  const ang=pat?Math.atan2(v,u):0;const rb=Math.min(nb-1,Math.round(r*(nb-1)));let key=""+rb;
   const dth=hh(x,y)-.5;
-  for(let i=0;i<n;i++){const w=act[i]?maskW(layers[i],u,v,r,ang):0;const q=Math.round(Math.min(1.3,w)*lq+dth*.6);qs[i]=q<0?0:q;key=key*(lq*2)+qs[i]}
-  let rgb=cache.get(key);
-  if(!rgb){for(let i=0;i<n;i++)ws[i]=qs[i]/lq;const rr=rb/(nb-1);rgb=hexRgb(colorAt(itemsFor(ws,layers),rr).hex).map(t=>L2S[t]);cache.set(key,rgb)}
+  for(let i=0;i<n;i++){const w=act[i]?maskW(layers[i],u,v,r,ang):0;const q=Math.round(Math.min(1.3,w)*lq+dth*.6);qs[i]=q<0?0:q;key+=","+qs[i];dqs[i]=null;if(multi[i]&&qs[i]>0){const w=dyeW(layers[i],u,v);dqs[i]=w.map(t=>Math.round(t*8));key+=":"+dqs[i].join("")}}
+  let ent=cache.get(key),rgb;
+  if(!ent){for(let i=0;i<n;i++){ws[i]=qs[i]/lq;dws[i]=dqs[i]?dqs[i].map(t=>t/8):null}const rr=rb/(nb-1),its=itemsFor(ws,layers,dws);ent={c:hexRgb(colorAt(its,rr).hex).map(t=>L2S[t]),t:cham?hexRgb(colorAt(its,rr,0,"backlit").hex).map(t=>L2S[t]):null};cache.set(key,ent)}
+  rgb=back?ent.t:ent.c;
   // lighting in linear light: Lambert slope term + Blinn specular (Fresnel-weighted) + grain
   const sl=pr[Math.min(1024,Math.round(r*1024))],ur=u/(r||1),vr=v/(r||1);
   let gx=-sl*ur*2.4,gy=-sl*vr*2.4,nn=Math.hypot(gx,gy,1);gx/=nn;gy/=nn;const gz=1/nn;
   const gr=(hh(x>>0,y>>0)-.5)*(cham?.01:.03);
   const dif=Math.max(0,gx*Lx+gy*Ly+gz*Lz)/Lz,sp=Math.pow(Math.max(0,gx*Hx+gy*Hy+gz*Hz),shin)*sa;
   const hole=1-ss(.12,.19,r),lip=ss(.955,.995,r);
-  let sh=(.9+.1*dif)*(1-.22*hole)*(1-.1*lip)+gr;
-  let tl=0;if(cham)tl=.06*ss(.45,.97,r)*(1-lip*.6)   // thin rim of a translucent disc passes more light
-  const ex=(glow?0:sp)+.012;
+  let sh=(.93+.07*dif)*(1-.22*hole)*(1-.1*lip)+gr;
+  let sub=0;if(cham&&!back)sub=.17*ss(.4,.97,r)*(1-lip*.3)*(.5+.5*Math.max(0,-(gx*Lx+gy*Ly)/.7))   // light entering the thick rim scatters through the plastic and leaves tinted by the dyed transmission colour, strongest on the side away from the lamp
+  if(back)sh=(1-.2*hole)*(1-.06*lip)*(1+.1*ss(.82,.99,r))+gr*.5   // light-box view: the disc is the light source, thickness only changes the transmitted colour
+  const ex=(glow||back?0:sp);
   let fm=0,fr=0,fg=0,fb=0;
   for(const st of stamps){const m=maskW(st,u,v,r,0);if(m>fm){fm=m;const f=L2S2(FOIL[st.p.fi|0]||FOIL[1]);fr=f[0];fg=f[1];fb=f[2]}}
   let ex2=ex,sr=rgb[0],sg=rgb[1],sb=rgb[2];
   if(fm>0){const stripe=.75+.25*Math.sin((u*1.7-v*1.1)*9+3*gx);sr=sr*(1-fm)+fr*stripe*fm;sg=sg*(1-fm)+fg*stripe*fm;sb=sb*(1-fm)+fb*stripe*fm;ex2=ex+fm*(.12+Math.pow(Math.max(0,gx*Hx+gy*Hy+gz*Hz),12)*.5)}
   const a=clamp((1-r)*R/1.1,0,1)*clamp((r-.13)*R/1.1,0,1),k=(y*W+x)*4;
-  d[k]=S2L[Math.min(4095,Math.max(0,(sr*(sh+tl)+ex2)*4095|0))];d[k+1]=S2L[Math.min(4095,Math.max(0,(sg*(sh+tl)+ex2)*4095|0))];d[k+2]=S2L[Math.min(4095,Math.max(0,(sb*(sh+tl)+ex2)*4095|0))];d[k+3]=a*255}
+  const tc=sub>0?ent.t:null,q=v=>S2L[Math.min(4095,Math.max(0,v*4095|0))];d[k]=q(sr*sh+(tc?tc[0]*sub:0)+ex2);d[k+1]=q(sg*sh+(tc?tc[1]*sub:0)+ex2);d[k+2]=q(sb*sh+(tc?tc[2]*sub:0)+ex2);d[k+3]=a*255}
  return img}
 let fastT=null;
 function paint(fast){
@@ -236,7 +246,7 @@ const SHAPES={
  swirl:[["Arms","n",1,8,L=>L.p.n,(L,v)=>L.p.n=v],["Twist","k",-30,30,L=>Math.round(L.p.k*10),(L,v)=>L.p.k=v/10],["Width","w",10,90,L=>Math.round(L.p.w*100),(L,v)=>L.p.w=v/100]],
  rays:[["Bands","n",2,24,L=>L.p.n,(L,v)=>L.p.n=v],["Width","w",10,90,L=>Math.round(L.p.w*100),(L,v)=>L.p.w=v/100]],
  splat:[["Cover","cov",5,90,L=>Math.round(L.p.cov*100),(L,v)=>L.p.cov=v/100],["Scale","sc",2,30,L=>Math.round(L.p.sc),(L,v)=>L.p.sc=v]],
- ice:[["Cover","cov",5,95,L=>Math.round(L.p.cov*100),(L,v)=>L.p.cov=v/100],["Scale","sc",4,40,L=>Math.round(L.p.sc),(L,v)=>L.p.sc=v]],
+ ice:[["Bleed","bl",0,100,L=>Math.round((L.p.bl??.35)*100),(L,v)=>L.p.bl=v/100],["Cover","cov",5,95,L=>Math.round(L.p.cov*100),(L,v)=>L.p.cov=v/100],["Scale","sc",4,40,L=>Math.round(L.p.sc),(L,v)=>L.p.sc=v]],
  dip:[["Reach","reach",2,80,L=>Math.round((1-L.p.r0)*100),(L,v)=>L.p.r0=1-v/100]],
  ring:[["Inner","r0",5,94,L=>Math.round(L.p.r0*100),(L,v)=>L.p.r0=Math.min(v/100,L.p.r1-.04)],["Outer","r1",10,99,L=>Math.round(L.p.r1*100),(L,v)=>L.p.r1=Math.max(v/100,L.p.r0+.04)]],
  wedge:[["Angle","a",-180,180,L=>Math.round(L.p.a*57.296),(L,v)=>L.p.a=v/57.296],["Width","w",10,340,L=>Math.round(L.p.w*57.296),(L,v)=>L.p.w=v/57.296]],
@@ -261,7 +271,7 @@ const colorField=(id,val)=>`<div class="cl"><input type="color" id="${id}C" valu
 function tabDisc(){
  let h=`<div class="lbl">Mold</div><div class="seg">`+Object.entries(MOLDS).map(([k,m])=>`<button data-act="mold" data-id="${k}" class="${k===(S.mold||"mid")?"on":""}">${m.n}</button>`).join("")+`</div><div class="lbl">Plastic</div><div class="pl">`+PL.map(p=>`<button data-act="plastic" data-id="${p.id}" class="${p.id===S.plastic?"on":""}">${p.name}</button>`).join("")+`</div>`;
  h+=`<div class="lbl">Base</div><div class="bs">`+BASES.map(b=>`<button data-act="base" data-c="${b}" class="${b===S.base.toUpperCase()?"on":""}" style="background:${b}"></button>`).join("")+`</div>`+`<div class="lbl">Foil</div><div class="bs">`+FOIL.map(b=>`<button data-act="base" data-c="${b}" class="${b===S.base.toUpperCase()?"on":""}" style="background:${b}"></button>`).join("")+`</div>`+colorField("b",S.base);
- h+=`<div class="lbl">Light</div><div class="pl">`+LIGHTS.map(l=>`<button data-act="light" data-id="${l[0]}" class="${l[0]===(S.light||"sun")?"on":""}">${l[1]}</button>`).join("")+`</div>`;
+ h+=`<div class="lbl">Light</div><div class="pl">`+LIGHTS.filter(l=>l[0]!=="back"||plastic().fam==="champion").map(l=>`<button data-act="light" data-id="${l[0]}" class="${l[0]===(S.light||"sun")?"on":""}">${l[1]}</button>`).join("")+`</div>`;
  if(plastic().fam==="champion")h+=`<div class="lbl">Tint</div>`+colorField("t",transHex());
  return h}
 function names(){return poolOf(S.pool).map(d=>d.n).slice(0,24)}
@@ -297,7 +307,7 @@ body.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t)r
  else if(a==="reshape"){setEdit(!UI.edit);if(UI.edit)hideSoon()}
  else if(a==="dup"){const N=JSON.parse(JSON.stringify(L));N.id=uid();N.name=L.name+" 2";if(N.type==="spot")N.p.x=clamp(N.p.x*-1,-.9,.9);else if(N.type==="wedge")N.p.a=wrap(N.p.a+Math.PI);S.layers.push(N);S.sel=N.id;commit();all();flash(1200)}
  else if(a==="del"){S.layers=S.layers.filter(l=>l.id!==L.id);S.sel=S.layers[S.layers.length-1].id;setEdit(false);commit();all()}
- else if(a==="plastic"){const prev=plastic();S.plastic=t.dataset.id;const p=plastic();if(S.base.toUpperCase()===prev.base.toUpperCase())S.base=p.base;S.trans="";commit();all()}
+ else if(a==="plastic"){const prev=plastic();S.plastic=t.dataset.id;if(S.light==="back"&&plastic().fam!=="champion")S.light="sun";const p=plastic();if(S.base.toUpperCase()===prev.base.toUpperCase())S.base=p.base;S.trans="";commit();all()}
  else if(a==="base"){S.base=t.dataset.c;commit();all()}
  else if(a==="mold"){S.mold=t.dataset.id;commit();all()}
  else if(a==="light"){S.light=t.dataset.id;commit();all()}
